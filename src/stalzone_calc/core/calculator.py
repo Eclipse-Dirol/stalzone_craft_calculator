@@ -1,0 +1,222 @@
+"""Calculation core: shopping plan, costs and craft graph."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from .models import Catalog
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Result of planning: what to buy, how much of everything is needed."""
+
+    shop: dict[int, int]
+    need: dict[int, int]
+    total: float
+
+
+@dataclass(frozen=True)
+class GraphNode:
+    item_id: int
+    qty: int
+    craft: bool
+    can_toggle: bool
+    size: int
+    fill: str
+    ring: bool
+    title: str
+    sub: str
+    sub_color: str
+
+
+@dataclass(frozen=True)
+class GraphData:
+    root: int
+    nodes: dict[int, GraphNode]
+    order: tuple[int, ...]
+    edges: tuple[tuple[int, int], ...]
+
+
+def fmt(value: float) -> str:
+    """Formats a number like the reference UI: rounded, space-separated."""
+    number = math.floor(float(value) + 0.5)
+    return f"{number:,}".replace(",", " ")
+
+
+def price_of(catalog: Catalog, prices: dict[int, float], item_id: int) -> float:
+    if item_id in prices:
+        return float(prices[item_id])
+    return float(catalog.defaults.get(item_id, 0.0))
+
+
+def is_craft(catalog: Catalog, buy: set[int], item_id: int) -> bool:
+    """An item is crafted unless it has no recipe or is forced to buy."""
+    item = catalog.items.get(item_id)
+    return bool(item and item.recipe) and item_id not in buy
+
+
+def plan(
+    catalog: Catalog,
+    prices: dict[int, float],
+    buy: set[int],
+    roots: dict[int, int],
+) -> Plan:
+    """Builds the purchase list for the requested roots.
+
+    Demand flows down the recipe tree; each intermediate node is expanded in
+    whole craft cycles (``ceil(need / output_qty)``). Leaves and items forced
+    to buy end up in ``shop``.
+    """
+    ordered: list[int] = []
+    seen: set[int] = set()
+
+    def visit(item_id: int) -> None:
+        if item_id in seen:
+            return
+        seen.add(item_id)
+        item = catalog.items[item_id]
+        if item_id in roots or is_craft(catalog, buy, item_id):
+            for component_id, _ in item.recipe:
+                visit(component_id)
+        ordered.insert(0, item_id)
+
+    for root_id in roots:
+        visit(root_id)
+
+    need: dict[int, int] = dict(roots)
+    shop: dict[int, int] = {}
+
+    for item_id in ordered:
+        quantity = need.get(item_id, 0)
+        if not quantity:
+            continue
+        item = catalog.items[item_id]
+        if item.recipe and (is_craft(catalog, buy, item_id) or item_id in roots):
+            output_qty = max(1, item.output_qty)
+            cycles = -(-quantity // output_qty)
+            for component_id, component_qty in item.recipe:
+                need[component_id] = need.get(component_id, 0) + component_qty * cycles
+        else:
+            shop[item_id] = quantity
+
+    total = sum(quantity * price_of(catalog, prices, item_id) for item_id, quantity in shop.items())
+    return Plan(shop=shop, need=need, total=total)
+
+
+def build_graph(
+    catalog: Catalog,
+    prices: dict[int, float],
+    buy: set[int],
+    root_id: int,
+    root_qty: int,
+) -> GraphData:
+    need = plan(catalog, prices, buy, {root_id: root_qty}).need
+
+    ids: list[int] = [root_id]
+    edges: list[tuple[int, int]] = []
+    index = 0
+    while index < len(ids):
+        item_id = ids[index]
+        index += 1
+        item = catalog.items[item_id]
+        if not item.recipe or (item_id != root_id and not is_craft(catalog, buy, item_id)):
+            continue
+        for component_id, _ in item.recipe:
+            edges.append((item_id, component_id))
+            if component_id not in ids:
+                ids.append(component_id)
+
+    nodes: dict[int, GraphNode] = {}
+    for item_id in ids:
+        item = catalog.items[item_id]
+        is_root = item_id == root_id
+        craft = bool(item.recipe) and (is_root or is_craft(catalog, buy, item_id))
+        can_toggle = bool(item.recipe) and not is_root
+        quantity = need.get(item_id, 0)
+        if craft:
+            cost = plan(catalog, prices, buy, {item_id: quantity}).total
+        else:
+            cost = quantity * price_of(catalog, prices, item_id)
+        nodes[item_id] = GraphNode(
+            item_id=item_id,
+            qty=quantity,
+            craft=craft,
+            can_toggle=can_toggle,
+            size=28 if is_root else (20 if item.recipe else 13),
+            fill=item.color if item.recipe else "#8b919c",
+            ring=can_toggle,
+            title=f"{item.name} ×{quantity}",
+            sub=("крафт · " if craft else "купить · ") + fmt(cost),
+            sub_color="#e8a83a" if craft else "#a7adb8",
+        )
+
+    return GraphData(root=root_id, nodes=nodes, order=tuple(ids), edges=tuple(edges))
+
+
+def force_layout(
+    ids: tuple[int, ...] | list[int],
+    edges: tuple[tuple[int, int], ...] | list[tuple[int, int]],
+    root_id: int,
+) -> dict[int, tuple[float, float]]:
+    """Port of the reference force-directed layout (552x450 canvas)."""
+    pos: dict[int, list[float]] = {}
+    for index, item_id in enumerate(ids):
+        angle = index * 2.4
+        if item_id == root_id:
+            pos[item_id] = [0.0, 0.0]
+        else:
+            radius = 80 + index * 8
+            pos[item_id] = [math.cos(angle) * radius, math.sin(angle) * radius]
+
+    for step in range(300):
+        force: dict[int, list[float]] = {
+            item_id: [-pos[item_id][0] * 0.01, -pos[item_id][1] * 0.014] for item_id in ids
+        }
+        for first in range(len(ids)):
+            a = ids[first]
+            ax, ay = pos[a]
+            for second in range(first + 1, len(ids)):
+                b = ids[second]
+                bx, by = pos[b]
+                dx, dy = ax - bx, ay - by
+                distance = max(20.0, math.hypot(dx, dy))
+                magnitude = 9000.0 / (distance * distance)
+                force[a][0] += dx / distance * magnitude
+                force[a][1] += dy / distance * magnitude
+                force[b][0] -= dx / distance * magnitude
+                force[b][1] -= dy / distance * magnitude
+        for a, b in edges:
+            ax, ay = pos[a]
+            bx, by = pos[b]
+            dx, dy = bx - ax, by - ay
+            distance = max(1.0, math.hypot(dx, dy))
+            magnitude = (distance - 100.0) * 0.04
+            force[a][0] += dx / distance * magnitude
+            force[a][1] += dy / distance * magnitude
+            force[b][0] -= dx / distance * magnitude
+            force[b][1] -= dy / distance * magnitude
+
+        cooling = 1.0 - step / 320.0
+        for item_id in ids:
+            pos[item_id][0] += force[item_id][0] * cooling * 2
+            pos[item_id][1] += force[item_id][1] * cooling * 2
+
+    xs = [value[0] for value in pos.values()]
+    ys = [value[1] for value in pos.values()]
+    low_x, high_x = min(xs), max(xs)
+    low_y, high_y = min(ys), max(ys)
+
+    def fit(value: float, low: float, high: float, start: float, end: float) -> float:
+        return (start + end) / 2.0 + (value - (low + high) / 2.0) * min(
+            1.5, (end - start) / max(1.0, high - low)
+        )
+
+    return {
+        item_id: (
+            fit(x, low_x, high_x, 66.0, 486.0),
+            fit(y, low_y, high_y, 30.0, 390.0),
+        )
+        for item_id, (x, y) in pos.items()
+    }

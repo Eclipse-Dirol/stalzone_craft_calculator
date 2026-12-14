@@ -1,0 +1,37 @@
+{
+  "items": [
+    { "key": "medkit", "name": "Аптечка", "icon": "med", "color": "#f0605d", "price": 9000 },
+    { "key": "bandage", "name": "Бинт", "icon": "roll", "color": "#b9ad97", "price": 900 },
+    { "key": "antiseptic", "name": "Антисептик", "icon": "vial", "color": "#4db8f0", "price": 2600 },
+    { "key": "antirad", "name": "Антирад", "icon": "vial", "color": "#4fd88a", "price": 7500 },
+    { "key": "ammo", "name": "Патроны", "icon": "ammo", "color": "#e8a83a", "price": 120 },
+    { "key": "repair", "name": "Ремкомплект", "icon": "tool", "color": "#4db8f0", "price": 14000 },
+    { "key": "parts", "name": "Детали", "icon": "box", "color": "#b9ad97", "price": 3200 },
+    { "key": "battery", "name": "Аккумулятор", "icon": "cell", "color": "#e8a83a", "price": 6800 },
+    { "key": "filter", "name": "Фильтр", "icon": "filter", "color": "#4fd88a", "price": 4200 },
+    { "key": "detector", "name": "Детектор", "icon": "cell", "color": "#f0605d", "price": 42000 },
+    { "key": "cloth", "name": "Ткань", "icon": "roll", "color": "#8b919c", "price": 250 },
+    { "key": "alcohol", "name": "Спирт", "icon": "vial", "color": "#8b919c", "price": 600 },
+    { "key": "reagent", "name": "Реагент", "icon": "vial", "color": "#8b919c", "price": 800 },
+    { "key": "plastic", "name": "Пластик", "icon": "box", "color": "#8b919c", "price": 300 },
+    { "key": "metal", "name": "Металл", "icon": "box", "color": "#8b919c", "price": 350 },
+    { "key": "powder", "name": "Порох", "icon": "box", "color": "#8b919c", "price": 700 }
+  ],
+  "recipes": [
+    {
+      "output": "medkit",
+      "quantity": 1,
+      "components": { "bandage": 2, "antiseptic": 1, "plastic": 2 }
+    },
+    {
+      "output": "bandage",
+      "quantity": 2,
+      "components": { "cloth": 3, "alcohol": 1 }
+    },
+    {
+      "output": "antiseptic",
+      "quantity": 1,
+      "components": { "alcohol": 2, "reagent": 1 }
+    }
+  ]
+}
