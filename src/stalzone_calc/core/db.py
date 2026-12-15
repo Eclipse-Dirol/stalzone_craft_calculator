@@ -65,6 +65,15 @@ def read_seed() -> dict:
         return json.load(handle)
 
 
+def seed_default_prices(seed: dict) -> dict[object, float]:
+    """Maps seed item ids to default purchase prices (missing / null -> 0)."""
+    defaults: dict[object, float] = {}
+    for entry in seed.get("prices", []):
+        price = entry.get("purchase_price")
+        defaults[entry.get("item_id")] = 0.0 if price is None else float(price)
+    return defaults
+
+
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
 
@@ -83,41 +92,59 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
 
 
 def seed_if_empty(conn: sqlite3.Connection) -> None:
-    """Fills an empty database with the demo catalog from ``seed.json``."""
+    """Fills an empty database with the catalog from ``seed.json``."""
     count = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
     if count:
         return
 
     seed = read_seed()
-    ids: dict[str, int] = {}
+    prices = seed_default_prices(seed)
+    item_ids: dict[object, int] = {}
+    recipe_ids: dict[object, int] = {}
     with conn:
-        for item in seed["items"]:
+        for item in seed.get("items", []):
+            seed_id = item.get("id")
             cursor = conn.execute(
                 "INSERT INTO items (name, icon, color) VALUES (?, ?, ?)",
-                (item["name"], item["icon"], item["color"]),
-            )
-            ids[item["key"]] = int(cursor.lastrowid)
-            conn.execute(
-                "INSERT OR REPLACE INTO prices (item_id, purchase_price) VALUES (?, ?)",
-                (ids[item["key"]], float(item["price"])),
-            )
-        for recipe in seed["recipes"]:
-            cursor = conn.execute(
-                "INSERT INTO recipes (output_item_id, name, output_quantity, energy_required) "
-                "VALUES (?, ?, ?, 0)",
                 (
-                    ids[recipe["output"]],
-                    f"Рецепт: {recipe['output']}",
-                    int(recipe["quantity"]),
+                    item["name"],
+                    item.get("icon", "box"),
+                    item.get("color", "#8b919c"),
                 ),
             )
-            recipe_id = int(cursor.lastrowid)
-            for key, quantity in recipe["components"].items():
+            item_ids[seed_id] = int(cursor.lastrowid)
+            price = prices.get(seed_id)
+            if price is not None:
                 conn.execute(
-                    "INSERT INTO recipe_components (recipe_id, item_id, quantity) "
-                    "VALUES (?, ?, ?)",
-                    (recipe_id, ids[key], int(quantity)),
+                    "INSERT OR REPLACE INTO prices (item_id, purchase_price) "
+                    "VALUES (?, ?)",
+                    (item_ids[seed_id], float(price)),
                 )
+        for recipe in seed.get("recipes", []):
+            output_id = item_ids.get(recipe.get("output_item_id"))
+            if output_id is None:
+                continue
+            cursor = conn.execute(
+                "INSERT INTO recipes (output_item_id, name, output_quantity, "
+                "energy_required) VALUES (?, ?, ?, ?)",
+                (
+                    output_id,
+                    f"Рецепт: {recipe.get('id', output_id)}",
+                    int(recipe.get("output_quantity", 1)),
+                    float(recipe.get("energy_required", 0)),
+                ),
+            )
+            recipe_ids[recipe.get("id")] = int(cursor.lastrowid)
+        for component in seed.get("recipe_components", []):
+            recipe_id = recipe_ids.get(component.get("recipe_id"))
+            item_id = item_ids.get(component.get("item_id"))
+            if recipe_id is None or item_id is None:
+                continue
+            conn.execute(
+                "INSERT INTO recipe_components (recipe_id, item_id, quantity) "
+                "VALUES (?, ?, ?)",
+                (recipe_id, item_id, int(component["quantity"])),
+            )
 
 
 class Database:
@@ -131,7 +158,12 @@ class Database:
         self.conn.execute("PRAGMA foreign_keys = ON")
         ensure_schema(self.conn)
         seed_if_empty(self.conn)
-        self._seed_prices = {item["name"]: float(item["price"]) for item in read_seed()["items"]}
+        seed = read_seed()
+        seed_prices = seed_default_prices(seed)
+        self._seed_prices = {
+            item["name"]: seed_prices.get(item.get("id"), 0.0)
+            for item in seed.get("items", [])
+        }
 
     def load(self) -> tuple[Catalog, dict[int, float], dict[int, float]]:
         """Returns the catalog, current prices and default (seed) prices."""

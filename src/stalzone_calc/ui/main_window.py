@@ -21,9 +21,14 @@ from .theme import MUTED, TEXT, label
 
 
 class MainWindow(QMainWindow):
-    DEFAULT_GOODS = {"Ткань": 100, "Спирт": 20, "Металл": 50, "Пластик": 40}
-    DEFAULT_CRAFT = {"Аптечка": 5, "Патроны": 60}
-    DEFAULT_SELECTED = "Аптечка"
+    DEFAULT_GOODS = {
+        "Мякоть Сластены": 100,
+        "Мякоть Солевика": 100,
+        "Железо": 50,
+        "Реагенты": 100,
+    }
+    DEFAULT_CRAFT = {"Светящийся сахар": 30, "Железо": 50}
+    DEFAULT_SELECTED = "Светящийся сахар"
 
     def __init__(self, store: CatalogStore) -> None:
         super().__init__()
@@ -96,7 +101,7 @@ class MainWindow(QMainWindow):
             "background: transparent;"
         )
         title = label("Craft Calculator", 14, TEXT, 600)
-        left_layout.addWidget(badge)
+        left_layout.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
         left_layout.addWidget(title)
         left_layout.addStretch(1)
         layout.addWidget(left)

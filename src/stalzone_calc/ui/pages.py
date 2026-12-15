@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -131,6 +132,7 @@ class GoodsCard(Card):
         layout.addLayout(sums)
 
         self.close_button = flat_button("×", 28, 28, 18)
+        self.close_button.setParent(self)
         self.close_button.move(0, 8)
         self.close_button.clicked.connect(lambda: self.deleted.emit(item.id))
         self.close_button.raise_()
@@ -179,6 +181,8 @@ class PricesCard(Card):
         layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
 
         name = label(item.name, 13, TEXT, 600, Qt.AlignmentFlag.AlignCenter)
+        name.setWordWrap(True)
+        name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout.addWidget(name)
 
         self.price_input = NumberInput(price)
@@ -415,19 +419,12 @@ class BuyoutPage(QWidget):
         self.copy_button.setText("Копировать")
 
     def copy(self) -> None:
-        rows: list[str] = []
         total = 0
         for item_id, good in self.app.goods.items():
             if not good.qty:
                 continue
-            item = self.app.catalog[item_id]
-            price = self.app.good_price(item_id)
-            total += price * good.qty
-            rows.append(
-                f"{item.name} ×{good.qty} по {fmt(price)} = {fmt(price * good.qty)}"
-            )
-        rows.append(f"Итого: {fmt(total)}")
-        QGuiApplication.clipboard().setText("\n".join(rows))
+            total += self.app.good_price(item_id) * good.qty
+        QGuiApplication.clipboard().setText(str(round(total)))
         self.app.buy_copied = True
         self.copy_button.setText("Скопировано")
 

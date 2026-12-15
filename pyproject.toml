@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stalzone-craft-calculator"
 version = "0.1.0"
-description = "Stalzone craft calculator as a PySide6 desktop app"
+description = "Stalzone craft calculator — desktop app on Python and PySide6"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["PySide6-Essentials>=6.6"]
@@ -20,4 +20,4 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-stalzone_calc = ["data/seed.json"]
+stalzone_calc = ["data/seed.json", "data/icons/*.png"]
