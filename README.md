@@ -95,3 +95,49 @@ python -m stalzone_calc
 3. Добавьте строки в `recipe_components` с тем же `recipe_id` и нужными `item_id`/`quantity`.
 4. При необходимости добавьте цену в `prices`.
 5. Перезапустите приложение. При ошибке в JSON или неизвестном id появится диалог с причиной.
+
+## Сборка exe
+
+Локально (Windows):
+
+```powershell
+.\scripts\build_exe.ps1
+```
+
+Скрипт создаст `.venv` при необходимости, поставит зависимости и PyInstaller,
+затем соберёт `dist\StalzoneCraftCalculator.exe`. Повторная сборка без установки:
+
+```powershell
+.\scripts\build_exe.ps1 -NoInstall
+```
+
+Готовый файл — один exe, установка не нужна. `seed.json` и все картинки
+запакованы внутрь. Изменённые цены сохраняются отдельно:
+`%APPDATA%\StalzoneCraftCalculator\prices.json`.
+
+Вручную:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[build]"
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging\stalzone_calc.spec
+```
+
+## Релиз на GitHub
+
+Релиз собирается автоматически по тегу (workflow `.github/workflows/release.yml`):
+
+```powershell
+git tag -a v0.2.0 -m "Version 0.2.0"
+git push origin main
+git push origin v0.2.0
+```
+
+После отправки тега GitHub Actions соберёт Windows-exe и опубликует релиз
+`Stalzone Craft Calculator v0.2.0` с файлами:
+
+- `StalzoneCraftCalculator.exe` — готовое приложение;
+- `StalzoneCraftCalculator-v0.2.0-win64.zip` — exe + README.
+
+Релиз можно запустить и вручную: вкладка **Actions** → **Release** →
+**Run workflow** (сборка без публикации тега).
+

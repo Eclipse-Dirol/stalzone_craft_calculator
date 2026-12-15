@@ -8,7 +8,9 @@ from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QGuiApplication, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+from ..core.paths import resource_dir
+
+DATA_DIR = resource_dir()
 ICONS_DIR = DATA_DIR / "icons"
 IMAGE_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg")
 

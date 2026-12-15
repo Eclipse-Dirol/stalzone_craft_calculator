@@ -8,9 +8,10 @@ from collections import defaultdict
 from pathlib import Path
 
 from .models import Catalog, Item
+from .paths import resource_dir, user_data_dir
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
-DB_PATH = DATA_DIR / "database.db"
+DATA_DIR = resource_dir()
+DB_PATH = user_data_dir() / "database.db"
 SEED_PATH = DATA_DIR / "seed.json"
 
 _SCHEMA = (

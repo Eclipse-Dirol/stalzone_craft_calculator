@@ -7,10 +7,11 @@ from dataclasses import replace
 from pathlib import Path
 
 from .models import Catalog, Item
+from .paths import resource_dir, user_data_dir
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+DATA_DIR = resource_dir()
 SEED_PATH = DATA_DIR / "seed.json"
-PRICES_PATH = DATA_DIR / "prices.json"
+PRICES_PATH = user_data_dir() / "prices.json"
 
 
 class CatalogError(ValueError):
