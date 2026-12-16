@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
@@ -20,7 +18,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..core.calculator import build_graph, fmt, plan
 from ..core.models import Item
 from .graph import GraphView
 from .icons import icon_pixmap
@@ -48,14 +45,6 @@ from .widgets import (
 )
 
 
-@dataclass
-class Good:
-    """Buyout row: quantity and an optional per-row price override."""
-
-    qty: int = 0
-    price: int | None = None
-
-
 def _scrollable(content: QWidget, hide_bar: bool = False) -> QScrollArea:
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
@@ -76,7 +65,7 @@ class GoodsCard(Card):
     priceEdited = Signal(int, int)
     qtyEdited = Signal(int, int)
 
-    def __init__(self, item: Item, price: int, qty: int) -> None:
+    def __init__(self, item: Item, price: int, qty: int, sum_text: str) -> None:
         super().__init__(accent=item.color)
         self.item = item
         self._price = price
@@ -127,7 +116,7 @@ class GoodsCard(Card):
         sums = QHBoxLayout()
         sums.addWidget(label("Сумма", 12, MUTED))
         sums.addStretch(1)
-        self.sum_label = label(fmt(price * qty), 14, item.color, 700)
+        self.sum_label = label(sum_text, 14, item.color, 700)
         sums.addWidget(self.sum_label)
         layout.addLayout(sums)
 
@@ -144,15 +133,13 @@ class GoodsCard(Card):
     def set_price(self, price: int) -> None:
         self._price = price
         self.price_input.set_value(price)
-        self.set_sum(self._price * self._qty)
 
     def set_qty(self, qty: int) -> None:
         self._qty = qty
         self.qty_input.set_value(qty)
-        self.set_sum(self._price * self._qty)
 
-    def set_sum(self, value: float) -> None:
-        self.sum_label.setText(fmt(value))
+    def set_sum_text(self, text: str) -> None:
+        self.sum_label.setText(text)
 
     def _increase(self) -> None:
         self.qty_input.set_value(self.qty_input.value() + 1)
@@ -262,6 +249,7 @@ class BuyoutPage(QWidget):
     def __init__(self, app) -> None:
         super().__init__()
         self.app = app
+        self.service = app.service
         self.cards: dict[int, GoodsCard] = {}
 
         root = QVBoxLayout(self)
@@ -332,100 +320,109 @@ class BuyoutPage(QWidget):
     def rebuild(self) -> None:
         clear_layout(self.grid)
         self.cards.clear()
-        for index, item_id in enumerate(self.app.goods):
-            good = self.app.goods[item_id]
+        view = self.service.buyout_view()
+        for index, row in enumerate(view["cards"]):
             card = GoodsCard(
-                self.app.catalog[item_id],
-                self.app.good_price(item_id),
-                good.qty,
+                self.service.catalog[row["id"]],
+                row["price"],
+                row["qty"],
+                row["sum_text"],
             )
             card.priceEdited.connect(self._on_price)
             card.qtyEdited.connect(self._on_qty)
             card.deleted.connect(self._on_delete)
-            self.cards[item_id] = card
+            self.cards[row["id"]] = card
             self.grid.addWidget(card, index // 5, index % 5)
 
         add = add_tile(320)
         add.clicked.connect(self._open_picker)
-        position = len(self.app.goods)
+        position = len(view["cards"])
         self.grid.addWidget(add, position // 5, position % 5)
-        self.refresh_totals()
+        self._apply_totals(view)
 
     def refresh_totals(self) -> None:
-        total = 0
-        count = 0
-        for item_id, good in self.app.goods.items():
-            total += self.app.good_price(item_id) * good.qty
-            count += good.qty
-        self.total_label.setText(fmt(total))
-        self.count_label.setText(f"Всего штук: {count}")
+        self._apply_totals(self.service.buyout_view())
+
+    def _apply_totals(self, view: dict) -> None:
+        self.total_label.setText(view["total_text"])
+        self.count_label.setText(view["count_text"])
+        self.copy_button.setText(view["copy_text"])
 
     def refresh_prices(self) -> None:
-        for item_id, card in self.cards.items():
-            if self.app.goods[item_id].price is None:
-                card.set_price(self.app.prices[item_id])
-        self.refresh_totals()
+        view = self.service.buyout_view()
+        for row in view["cards"]:
+            if row["custom_price"]:
+                continue
+            card = self.cards.get(row["id"])
+            if card is not None:
+                card.set_price(row["price"])
+                card.set_sum_text(row["sum_text"])
+        self._apply_totals(view)
 
     # --------------------------------------------------------------- actions
 
     def _open_picker(self) -> None:
         entries = [
-            (
-                item_id,
-                self.app.catalog[item_id].name,
-                self.app.catalog[item_id].icon,
-                self.app.catalog[item_id].color,
-            )
-            for item_id in self.app.catalog.order
-            if item_id not in self.app.goods
+            (row["id"], row["name"], row["icon"], row["color"])
+            for row in self.service.picker_view("goods")
         ]
         self.picker.set_items(entries)
         self.host.show_overlay()
 
     def _add_good(self, item_id: int) -> None:
-        self.app.add_good(item_id)
+        self.service.add_good(item_id)
         self.host.hide_overlay()
         self.rebuild()
 
     def _on_delete(self, item_id: int) -> None:
-        self.app.remove_good(item_id)
+        self.service.remove_good(item_id)
         self.rebuild()
 
     def _on_price(self, item_id: int, value: int) -> None:
-        self.app.set_good_price(item_id, value)
-        card = self.cards.get(item_id)
-        if card is not None:
-            card.set_sum(value * self.app.goods[item_id].qty)
-        self.refresh_totals()
+        self.service.set_good_price(item_id, value)
+        view = self.service.buyout_view()
+        for row in view["cards"]:
+            if row["id"] == item_id:
+                card = self.cards.get(item_id)
+                if card is not None:
+                    card.set_price(row["price"])
+                    card.set_sum_text(row["sum_text"])
+                break
+        self._apply_totals(view)
         self._copied_reset()
 
     def _on_qty(self, item_id: int, value: int) -> None:
-        self.app.set_good_qty(item_id, value)
-        card = self.cards.get(item_id)
-        if card is not None:
-            card.set_sum(self.app.good_price(item_id) * value)
-        self.refresh_totals()
+        self.service.set_good_qty(item_id, value)
+        view = self.service.buyout_view()
+        for row in view["cards"]:
+            if row["id"] == item_id:
+                card = self.cards.get(item_id)
+                if card is not None:
+                    card.set_qty(row["qty"])
+                    card.set_sum_text(row["sum_text"])
+                break
+        self._apply_totals(view)
         self._copied_reset()
 
     def reset_qty(self) -> None:
-        self.app.reset_goods_qty()
-        for card in self.cards.values():
-            card.set_qty(0)
-        self.refresh_totals()
+        self.service.reset_goods_qty()
+        view = self.service.buyout_view()
+        for row in view["cards"]:
+            card = self.cards.get(row["id"])
+            if card is not None:
+                card.set_qty(row["qty"])
+                card.set_sum_text(row["sum_text"])
+        self._apply_totals(view)
         self._copied_reset()
 
     def _copied_reset(self) -> None:
-        self.app.buy_copied = False
+        self.service.set_buy_copied(False)
         self.copy_button.setText("Копировать")
 
     def copy(self) -> None:
-        total = 0
-        for item_id, good in self.app.goods.items():
-            if not good.qty:
-                continue
-            total += self.app.good_price(item_id) * good.qty
-        QGuiApplication.clipboard().setText(str(round(total)))
-        self.app.buy_copied = True
+        view = self.service.buyout_view()
+        QGuiApplication.clipboard().setText(view["copy_payload"])
+        self.service.set_buy_copied(True)
         self.copy_button.setText("Скопировано")
 
 
@@ -433,6 +430,7 @@ class PricesPage(QWidget):
     def __init__(self, app) -> None:
         super().__init__()
         self.app = app
+        self.service = app.service
         self.cards: dict[int, PricesCard] = {}
 
         root = QVBoxLayout(self)
@@ -465,24 +463,23 @@ class PricesPage(QWidget):
         for column in range(6):
             self.grid.setColumnStretch(column, 1)
 
-        for item_id in self.app.catalog.order:
-            item = self.app.catalog[item_id]
+        for row in self.service.prices_view()["cards"]:
             card = PricesCard(
-                item,
-                int(self.app.prices[item_id]),
-                self.app.prices[item_id] != self.app.defaults[item_id],
+                self.service.catalog[row["id"]],
+                row["price"],
+                row["custom"],
             )
             card.priceEdited.connect(self._on_price)
-            self.cards[item_id] = card
+            self.cards[row["id"]] = card
 
         self._arrange("")
         root.addWidget(_scrollable(content), 1)
 
     def _arrange(self, query: str) -> None:
         visible = [
-            item_id
-            for item_id in self.app.catalog.order
-            if query in self.app.catalog[item_id].name.lower()
+            row["id"]
+            for row in self.service.prices_view(query)["cards"]
+            if row["visible"]
         ]
         for card in self.cards.values():
             self.grid.removeWidget(card)
@@ -496,20 +493,24 @@ class PricesPage(QWidget):
         self._arrange(text.strip().lower())
 
     def refresh_prices(self) -> None:
-        for item_id, card in self.cards.items():
-            price = int(self.app.prices[item_id])
-            card.set_price(price)
-            card.set_border_custom(price != self.app.defaults[item_id])
+        for row in self.service.prices_view()["cards"]:
+            card = self.cards.get(row["id"])
+            if card is not None:
+                card.set_price(row["price"])
+                card.set_border_custom(row["custom"])
 
     def _on_price(self, item_id: int, value: int) -> None:
-        self.app.set_price(item_id, value)
-        card = self.cards.get(item_id)
-        if card is not None:
-            card.set_border_custom(value != self.app.defaults[item_id])
+        self.service.set_price(item_id, value)
+        for row in self.service.prices_view()["cards"]:
+            if row["id"] == item_id:
+                card = self.cards.get(item_id)
+                if card is not None:
+                    card.set_border_custom(row["custom"])
+                break
         self.app.price_changed()
 
     def reset(self) -> None:
-        self.app.reset_prices()
+        self.service.reset_prices()
         self.refresh_prices()
         self.app.price_changed()
 
@@ -518,6 +519,7 @@ class CraftPage(QWidget):
     def __init__(self, app) -> None:
         super().__init__()
         self.app = app
+        self.service = app.service
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 12, 16, 16)
@@ -624,20 +626,14 @@ class CraftPage(QWidget):
 
     # -------------------------------------------------------------- left grid
 
-    def rebuild_tiles(self) -> None:
+    def _render_tiles(self, view: dict) -> None:
         clear_layout(self.tiles_grid)
-        added = [
-            item_id
-            for item_id in self.app.catalog.order
-            if self.app.craft_qty.get(item_id, 0) > 0
-            and self.app.catalog[item_id].craftable
-        ]
-        selected = self.app.selected_id()
-        for index, item_id in enumerate(added):
+        tiles = view["tiles"]
+        for index, row in enumerate(tiles):
             tile = CraftTile(
-                self.app.catalog[item_id],
-                self.app.craft_qty[item_id],
-                active=item_id == selected,
+                self.service.catalog[row["id"]],
+                row["qty"],
+                active=row["active"],
             )
             tile.chosen.connect(self._select)
             tile.removed.connect(self._remove)
@@ -647,33 +643,23 @@ class CraftPage(QWidget):
 
         add = add_tile(149, icon_size=52, text_size=14, width=149)
         add.clicked.connect(self._open_picker)
-        position = len(added)
+        position = len(tiles)
         self.tiles_grid.addWidget(add, position // 4, position % 4)
 
     def _select(self, item_id: int) -> None:
-        self.app.select_craft(item_id)
-        self.rebuild_tiles()
-        self.refresh_panel()
-        self.refresh_footer()
-
-    def _remove(self, item_id: int) -> None:
-        self.app.remove_craft(item_id)
+        self.service.select_craft(item_id)
         self.refresh_all()
 
-    def _step(self, item_id: int) -> int:
-        output = self.app.catalog[item_id].output_qty
-        return output if output > 1 else 1
+    def _remove(self, item_id: int) -> None:
+        self.service.remove_craft(item_id)
+        self.refresh_all()
 
     def _increase(self, item_id: int) -> None:
-        step = self._step(item_id)
-        self.app.set_craft_qty(item_id, self.app.craft_qty.get(item_id, 0) + step)
+        self.service.step_craft(item_id, 1)
         self.refresh_all()
 
     def _decrease(self, item_id: int) -> None:
-        step = self._step(item_id)
-        self.app.set_craft_qty(
-            item_id, max(0, self.app.craft_qty.get(item_id, 0) - step)
-        )
+        self.service.step_craft(item_id, -1)
         self.refresh_all()
 
     def _open_picker(self) -> None:
@@ -684,23 +670,14 @@ class CraftPage(QWidget):
             self.picker.search.setFocus()
 
     def _filter_picker(self, text: str) -> None:
-        query = text.strip().lower()
         entries = [
-            (
-                item_id,
-                self.app.catalog[item_id].name,
-                self.app.catalog[item_id].icon,
-                self.app.catalog[item_id].color,
-            )
-            for item_id in self.app.catalog.craftable_ids()
-            if self.app.craft_qty.get(item_id, 0) <= 0
-            and query in self.app.catalog[item_id].name.lower()
+            (row["id"], row["name"], row["icon"], row["color"])
+            for row in self.service.picker_view("crafts", text)
         ]
         self.picker.set_items(entries)
 
     def _add_craft(self, item_id: int) -> None:
-        step = self._step(item_id)
-        self.app.set_craft_qty(item_id, step)
+        self.service.add_craft(item_id)
         self.left.hide_overlay()
         self.picker.clear_search()
         self.refresh_all()
@@ -708,9 +685,8 @@ class CraftPage(QWidget):
     # ----------------------------------------------------------------- graph
 
     def _toggle_node(self, item_id: int) -> None:
-        self.app.toggle_buy(item_id)
-        self.refresh_panel()
-        self.refresh_footer()
+        self.service.toggle_buy(item_id)
+        self.refresh_all()
 
     # ---------------------------------------------------------------- footer
 
@@ -760,60 +736,38 @@ class CraftPage(QWidget):
         return footer
 
     def refresh_all(self) -> None:
-        self.rebuild_tiles()
-        self.refresh_panel()
-        self.refresh_footer()
-        self.copy_button.setText(
-            "Скопировано" if self.app.copied else "Копировать"
-        )
+        view = self.service.craft_view()
+        self._render_tiles(view)
+        self._render_panel(view)
+        self._render_footer(view)
+        self.copy_button.setText(view["copy_text"])
 
     def refresh_money(self) -> None:
-        self.refresh_panel()
-        self.refresh_footer()
+        view = self.service.craft_view()
+        self._render_panel(view)
+        self._render_footer(view)
+        self.copy_button.setText(view["copy_text"])
 
-    def refresh_panel(self) -> None:
-        selected = self.app.selected_id()
-        if selected is None:
+    def _render_panel(self, view: dict) -> None:
+        panel = view["panel"]
+        if panel is None:
             self.right_stack.setCurrentIndex(0)
             return
         self.right_stack.setCurrentIndex(1)
-        item = self.app.catalog[selected]
-        qty = self.app.craft_qty.get(selected, 0)
-        cost = plan(
-            self.app.catalog, self.app.prices, self.app.buy, {selected: qty}
-        ).total
-        self.name_label.setText(f"{item.name} × {qty}")
-        self.cost_label.setText(fmt(cost))
-        self.unit_label.setText(f"за 1 шт: {fmt(cost / qty if qty else 0)}")
-        self.graph.set_graph(
-            build_graph(self.app.catalog, self.app.prices, self.app.buy, selected, qty)
-        )
+        self.name_label.setText(panel["name"])
+        self.cost_label.setText(panel["cost_text"])
+        self.unit_label.setText(panel["unit_text"])
+        self.graph.set_graph(panel["graph"])
 
-    def refresh_footer(self) -> None:
-        selected = self.app.selected_id()
-        if selected is None:
-            self.total_label.setText("0")
-            self.total_name.setText("предмет не выбран")
-            clear_layout(self.chips_layout)
-            return
-
-        result = plan(
-            self.app.catalog,
-            self.app.prices,
-            self.app.buy,
-            {selected: self.app.craft_qty.get(selected, 0)},
-        )
-        self.total_label.setText(fmt(result.total))
-        self.total_name.setText(
-            f"{self.app.catalog[selected].name} × {self.app.craft_qty.get(selected, 0)}"
-        )
+    def _render_footer(self, view: dict) -> None:
+        footer = view["footer"]
+        self.total_label.setText(footer["total_text"])
+        self.total_name.setText(footer["name_text"])
         clear_layout(self.chips_layout)
-        for item_id, qty in result.shop.items():
-            item = self.app.catalog[item_id]
-            sum_text = fmt(qty * self.app.prices[item_id])
+        for chip_data in footer["chips"]:
             chip = QLabel(
-                f"{item.name} <b>×{qty}</b> "
-                f'<span style="color:{MUTED}">{sum_text}</span>'
+                f"{chip_data['name']} <b>×{chip_data['qty']}</b> "
+                f'<span style="color:{MUTED}">{chip_data["sum_text"]}</span>'
             )
             chip.setTextFormat(Qt.TextFormat.RichText)
             chip.setFont(font(12))
@@ -825,21 +779,13 @@ class CraftPage(QWidget):
             self.chips_layout.addWidget(chip)
 
     def reset(self) -> None:
-        self.app.reset_craft()
+        self.service.reset_crafts()
         self.refresh_all()
-        self.copy_button.setText("Копировать")
 
     def copy(self) -> None:
-        selected = self.app.selected_id()
-        if selected is None:
+        view = self.service.craft_view()
+        if not view["copy_payload"]:
             return
-        qty = self.app.craft_qty.get(selected, 0)
-        result = plan(self.app.catalog, self.app.prices, self.app.buy, {selected: qty})
-        lines = [
-            f"{self.app.catalog[item_id].name} ×{quantity}"
-            for item_id, quantity in result.shop.items()
-        ]
-        lines.append(f"Итого: {fmt(result.total)}")
-        QGuiApplication.clipboard().setText("\n".join(lines))
-        self.app.copied = True
+        QGuiApplication.clipboard().setText(view["copy_payload"])
+        self.service.set_craft_copied(True)
         self.copy_button.setText("Скопировано")

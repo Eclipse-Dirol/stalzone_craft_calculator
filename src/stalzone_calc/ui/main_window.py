@@ -16,42 +16,16 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.catalog import CatalogStore
-from .pages import BuyoutPage, CraftPage, Good, PricesPage
+from ..core.service import CraftService
+from .pages import BuyoutPage, CraftPage, PricesPage
 from .theme import MUTED, TEXT, label
 
 
 class MainWindow(QMainWindow):
-    DEFAULT_GOODS = {
-        "Мякоть Сластены": 100,
-        "Мякоть Солевика": 100,
-        "Железо": 50,
-        "Реагенты": 100,
-    }
-    DEFAULT_CRAFT = {"Светящийся сахар": 30, "Железо": 50}
-    DEFAULT_SELECTED = "Светящийся сахар"
-
     def __init__(self, store: CatalogStore) -> None:
         super().__init__()
-        self.store = store
-        self.catalog, self.prices, self.defaults = store.load()
-
-        self.buy: set[int] = set()
-        self.craft_qty: dict[int, int] = {}
-        self.selected: int | None = None
+        self.service = CraftService(store)
         self.graph_pos: dict[tuple[int, int], tuple[float, float]] = {}
-        self.copied = False
-        self.buy_copied = False
-
-        self.goods: dict[int, Good] = {}
-        by_name = {item.name: item.id for item in self.catalog.items.values()}
-        for name, qty in self.DEFAULT_GOODS.items():
-            if name in by_name:
-                self.goods[by_name[name]] = Good(qty=qty)
-        for name, qty in self.DEFAULT_CRAFT.items():
-            if name in by_name:
-                self.craft_qty[by_name[name]] = qty
-        if self.DEFAULT_SELECTED in by_name:
-            self.selected = by_name[self.DEFAULT_SELECTED]
 
         self.setWindowTitle("Stalzone Craft Calculator — Крафт")
         self.resize(1280, 800)
@@ -132,15 +106,6 @@ class MainWindow(QMainWindow):
         right.setFixedWidth(300)
         right_layout = QHBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(
-            label(
-                "Цены обновлены: сегодня",
-                12,
-                MUTED,
-                400,
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-            )
-        )
         layout.addWidget(right)
         return header
 
@@ -149,85 +114,12 @@ class MainWindow(QMainWindow):
 
     # ----------------------------------------------------------------- state
 
-    def good_price(self, item_id: int) -> int:
-        override = self.goods[item_id].price
-        if override is not None:
-            return int(override)
-        return int(round(self.prices.get(item_id, 0.0)))
-
-    def add_good(self, item_id: int) -> None:
-        self.goods[item_id] = Good(qty=1)
-        self.buy_copied = False
-
-    def remove_good(self, item_id: int) -> None:
-        self.goods.pop(item_id, None)
-        self.buy_copied = False
-
-    def set_good_qty(self, item_id: int, qty: int) -> None:
-        self.goods[item_id].qty = max(0, qty)
-        self.buy_copied = False
-
-    def set_good_price(self, item_id: int, price: int) -> None:
-        self.goods[item_id].price = max(0, price)
-        self.buy_copied = False
-
-    def reset_goods_qty(self) -> None:
-        for good in self.goods.values():
-            good.qty = 0
-        self.buy_copied = False
-
-    def set_price(self, item_id: int, price: int) -> None:
-        value = max(0, int(price))
-        self.prices[item_id] = float(value)
-        self.store.save_price(item_id, value)
-
-    def reset_prices(self) -> None:
-        self.prices = dict(self.defaults)
-        self.store.reset_prices(self.defaults)
-
     def price_changed(self) -> None:
         self.buyout_page.refresh_prices()
         self.craft_page.refresh_money()
 
-    def toggle_buy(self, item_id: int) -> None:
-        if item_id in self.buy:
-            self.buy.discard(item_id)
-        else:
-            self.buy.add(item_id)
-
-    def set_craft_qty(self, item_id: int, qty: int) -> None:
-        self.craft_qty[item_id] = max(0, qty)
-        self.selected = item_id
-        self.copied = False
-
-    def select_craft(self, item_id: int) -> None:
-        self.selected = item_id
-
-    def remove_craft(self, item_id: int) -> None:
-        self.craft_qty[item_id] = 0
-        if self.selected == item_id:
-            self.selected = None
-        self.copied = False
-
-    def reset_craft(self) -> None:
-        self.craft_qty.clear()
-        self.selected = None
-        self.copied = False
-
-    def selected_id(self) -> int | None:
-        if (
-            self.selected is not None
-            and self.craft_qty.get(self.selected, 0) > 0
-            and self.catalog[self.selected].craftable
-        ):
-            return self.selected
-        for item_id in self.catalog.order:
-            if self.craft_qty.get(item_id, 0) > 0 and self.catalog[item_id].craftable:
-                return item_id
-        return None
-
     # ---------------------------------------------------------------- closing
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        self.store.close()
+        self.service.close()
         super().closeEvent(event)

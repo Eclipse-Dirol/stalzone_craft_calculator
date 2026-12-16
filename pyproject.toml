@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stalzone-craft-calculator"
-version = "0.1.1"
+version = "0.1.2"
 description = "Stalzone craft calculator — desktop app on Python and PySide6"
 readme = "README.md"
 requires-python = ">=3.11"

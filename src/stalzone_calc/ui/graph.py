@@ -8,7 +8,6 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
-from ..core.calculator import GraphData, force_layout
 from .theme import ACCENT, BORDER, TEXT, font
 
 CANVAS_WIDTH = 552
@@ -28,7 +27,11 @@ class GraphView(QWidget):
         self.setMouseTracking(True)
         self.setStyleSheet("background: transparent;")
         self._positions = positions
-        self._graph: GraphData | None = None
+        self._graph: dict | None = None
+        self._nodes: dict[int, dict] = {}
+        self._order: list[int] = []
+        self._edges: list[tuple[int, int]] = []
+        self._root = 0
         self._auto: dict[int, tuple[float, float]] = {}
         self._neighbors: dict[int, set[int]] = {}
         self._hover: int | None = None
@@ -36,28 +39,29 @@ class GraphView(QWidget):
 
     # ------------------------------------------------------------------ data
 
-    def set_graph(self, graph: GraphData) -> None:
+    def set_graph(self, graph: dict) -> None:
         self._graph = graph
-        self._auto = force_layout(graph.order, graph.edges, graph.root)
-        self._neighbors = {item_id: set() for item_id in graph.nodes}
-        for first, second in graph.edges:
+        self._nodes = {node["id"]: node for node in graph["nodes"]}
+        self._order = list(graph["order"])
+        self._edges = [tuple(edge) for edge in graph["edges"]]
+        self._root = graph["root"]
+        self._auto = graph["positions"]
+        self._neighbors = {item_id: set() for item_id in self._nodes}
+        for first, second in self._edges:
             self._neighbors[first].add(second)
             self._neighbors[second].add(first)
-        if self._hover not in graph.nodes:
+        if self._hover not in self._nodes:
             self._hover = None
         self._drag = None
         self.update()
 
     def _pos(self, item_id: int) -> tuple[float, float]:
-        assert self._graph is not None
-        return self._positions.get(
-            (self._graph.root, item_id), self._auto[item_id]
-        )
+        return self._positions.get((self._root, item_id), self._auto[item_id])
 
     def _node_at(self, point: QPointF) -> int | None:
         if self._graph is None:
             return None
-        for item_id in reversed(self._graph.order):
+        for item_id in reversed(self._order):
             x, y = self._pos(item_id)
             rect = QRectF(x - NODE_HALF_WIDTH, y - NODE_TOP, NODE_HALF_WIDTH * 2, 62)
             if rect.contains(point):
@@ -77,7 +81,7 @@ class GraphView(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        for first, second in self._graph.edges:
+        for first, second in self._edges:
             start = QPointF(*self._pos(first))
             end = QPointF(*self._pos(second))
             lit = self._hover in (first, second)
@@ -90,14 +94,14 @@ class GraphView(QWidget):
             painter.setPen(QPen(QColor(color), 1))
             painter.drawLine(start, end)
 
-        for item_id in self._graph.order:
-            node = self._graph.nodes[item_id]
+        for item_id in self._order:
+            node = self._nodes[item_id]
             x, y = self._pos(item_id)
             painter.setOpacity(1.0 if self._is_near(item_id) else 0.35)
 
-            radius = node.size / 2.0
-            painter.setBrush(QColor(node.fill))
-            if node.ring:
+            radius = node["size"] / 2.0
+            painter.setBrush(QColor(node["fill"]))
+            if node["ring"]:
                 painter.setPen(QPen(QColor(ACCENT), 3))
             else:
                 painter.setPen(Qt.PenStyle.NoPen)
@@ -108,14 +112,14 @@ class GraphView(QWidget):
             painter.drawText(
                 QRectF(x - 70, y + 17, 140, 16),
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
-                node.title,
+                node["title"],
             )
-            painter.setPen(QColor(node.sub_color))
+            painter.setPen(QColor(node["sub_color"]))
             painter.setFont(font(11))
             painter.drawText(
                 QRectF(x - 70, y + 34, 140, 14),
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
-                node.sub,
+                node["sub"],
             )
 
         painter.setOpacity(1.0)
@@ -134,7 +138,7 @@ class GraphView(QWidget):
             "mouse": event.position(),
             "start": self._pos(item_id),
             "moved": False,
-            "can": self._graph.nodes[item_id].can_toggle,
+            "can": self._nodes[item_id]["can_toggle"],
         }
         self.setCursor(Qt.CursorShape.ClosedHandCursor)
         self.update()
@@ -149,7 +153,7 @@ class GraphView(QWidget):
             self._drag["moved"] = True
             x = min(492.0, max(60.0, self._drag["start"][0] + delta.x()))
             y = min(400.0, max(20.0, self._drag["start"][1] + delta.y()))
-            self._positions[(self._graph.root, self._drag["id"])] = (x, y)
+            self._positions[(self._root, self._drag["id"])] = (x, y)
             self.update()
             return
 

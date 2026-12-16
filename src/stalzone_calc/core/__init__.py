@@ -2,6 +2,7 @@
 
 from .models import Catalog, Item
 from .calculator import GraphData, GraphNode, Plan, build_graph, fmt, is_craft, plan, price_of
+from .service import CraftService
 
 __all__ = [
     "Catalog",
@@ -9,6 +10,7 @@ __all__ = [
     "GraphData",
     "GraphNode",
     "Plan",
+    "CraftService",
     "build_graph",
     "fmt",
     "is_craft",
