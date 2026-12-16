@@ -15,6 +15,12 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# Remove a stale onefile exe left in dist by older builds.
+$staleExe = Join-Path $root "dist\StalzoneCraftCalculator.exe"
+if (Test-Path $staleExe) {
+    Remove-Item $staleExe -Force
+}
+
 $python = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     Write-Host "Creating .venv ..."

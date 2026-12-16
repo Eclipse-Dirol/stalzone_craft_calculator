@@ -1,4 +1,4 @@
 # Stalzone Craft Calculator
 
 Калькулятор крафта Stalzone — desktop-приложение на Python и PySide6.
-Текущая версия: **0.2.0**.
+Текущая версия: **0.2.1**.

@@ -151,8 +151,14 @@ class GoodsCard(Card):
 class PricesCard(Card):
     priceEdited = Signal(int, int)
 
-    def __init__(self, item: Item, price: int, custom: bool) -> None:
-        super().__init__()
+    def __init__(
+        self,
+        item: Item,
+        price: int,
+        custom: bool,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent=parent)
         self.item = item
         self.set_border_custom(custom)
         self.setFixedHeight(158)
@@ -468,6 +474,7 @@ class PricesPage(QWidget):
                 self.service.catalog[row["id"]],
                 row["price"],
                 row["custom"],
+                parent=content,
             )
             card.priceEdited.connect(self._on_price)
             self.cards[row["id"]] = card
@@ -486,8 +493,8 @@ class PricesPage(QWidget):
             card.hide()
         for index, item_id in enumerate(visible):
             card = self.cards[item_id]
-            card.show()
             self.grid.addWidget(card, index // 6, index % 6)
+            card.show()
 
     def _filter(self, text: str) -> None:
         self._arrange(text.strip().lower())

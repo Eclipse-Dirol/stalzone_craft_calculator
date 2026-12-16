@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
+### Fixed
+
+- Убраны мелькающие окна при запуске: карточки страницы «Цены» больше не
+  показываются как отдельные окна до добавления в сетку.
+
 ## [0.2.0] - 2026-12-16
 
 ### Added
@@ -59,7 +66,8 @@
 
 - Калькулятор переведён на PySide6 с JSON-каталогом.
 
-[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.1.0...v0.1.1
