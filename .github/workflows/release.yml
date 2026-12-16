@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  windows-exe:
-    name: Build Windows exe
+  windows-build:
+    name: Build Windows installer
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -28,33 +28,70 @@ jobs:
           pip install -e .
           pip install "pyinstaller>=6.6"
 
-      - name: Build executable
+      - name: Check version matches tag
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $pyproject = (Select-String -Path "pyproject.toml" -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          $module = (Select-String -Path "src/stalzone_calc/__init__.py" -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+          Write-Host "tag=$tag pyproject=$pyproject module=$module"
+          if ($tag -ne $pyproject -or $tag -ne $module) { throw "Version mismatch: tag $tag, pyproject $pyproject, module $module" }
+
+      - name: Build application folder
         run: pyinstaller --noconfirm --clean packaging/stalzone_calc.spec
 
-      - name: Verify build
+      - name: Prepare portable data
         shell: pwsh
         run: |
-          $exe = "dist/StalzoneCraftCalculator.exe"
+          $app = "dist/StalzoneCraftCalculator"
+          $exe = Join-Path $app "StalzoneCraftCalculator.exe"
           if (-not (Test-Path $exe)) { throw "EXE not found: $exe" }
-          $size = [math]::Round((Get-Item $exe).Length / 1MB, 1)
-          Write-Host "Built $exe ($size MB)"
 
-      - name: Pack release archive
+          $data = Join-Path $app "data"
+          if (Test-Path $data) { Remove-Item $data -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          Copy-Item "src/stalzone_calc/data/seed.json" $data
+          Copy-Item "src/stalzone_calc/data/icons" (Join-Path $data "icons") -Recurse
+          Copy-Item "README.md" $app
+
+          $size = [math]::Round(((Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+          Write-Host "Prepared $app ($size MB)"
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}"
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          Copy-Item "dist/StalzoneCraftCalculator.exe" release/
-          Copy-Item "README.md" release/
-          Compress-Archive -Path "release/*" -DestinationPath "dist/StalzoneCraftCalculator-$version-win64.zip" -Force
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC not found: $iscc" }
 
-      - name: Upload build artifact
+          & $iscc "/DAppVersion=$version" "packaging\installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+          $setup = "dist/StalzoneCraftCalculator-Setup-$version.exe"
+          if (-not (Test-Path $setup)) { throw "Installer not found: $setup" }
+          $size = [math]::Round((Get-Item $setup).Length / 1MB, 1)
+          Write-Host "Built $setup ($size MB)"
+
+      - name: Pack portable archive
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $zip = "dist/StalzoneCraftCalculator-$version-win64.zip"
+          Compress-Archive -Path "dist/StalzoneCraftCalculator" -DestinationPath $zip -Force
+          $size = [math]::Round((Get-Item $zip).Length / 1MB, 1)
+          Write-Host "Built $zip ($size MB)"
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: StalzoneCraftCalculator-${{ github.ref_name }}
           path: |
-            dist/StalzoneCraftCalculator.exe
-            dist/StalzoneCraftCalculator-${{ github.ref_name }}-win64.zip
+            dist/StalzoneCraftCalculator-Setup-*.exe
+            dist/StalzoneCraftCalculator-*-win64.zip
           if-no-files-found: error
 
       - name: Publish GitHub release
@@ -63,17 +100,22 @@ jobs:
         with:
           name: "Stalzone Craft Calculator ${{ github.ref_name }}"
           body: |
-            Готовый Windows-билд калькулятора крафта Stalzone.
+            Windows-версия калькулятора крафта Stalzone.
 
-            **Как запустить**
-            1. Скачайте `StalzoneCraftCalculator.exe` (или архив).
-            2. Запустите файл — установка не требуется.
+            **Установка**
+            1. Скачайте `StalzoneCraftCalculator-Setup-...exe`.
+            2. Запустите установщик и следуйте инструкциям.
+            3. Ярлык появится в меню «Пуск»; при желании — на рабочем столе.
 
-            Каталог, рецепты и картинки уже внутри. Изменённые цены сохраняются
-            в `%APPDATA%\StalzoneCraftCalculator\prices.json`.
+            **Портативная версия**
+            Скачайте `StalzoneCraftCalculator-...-win64.zip`, распакуйте папку целиком
+            и запустите `StalzoneCraftCalculator.exe`. Не перемещайте exe отдельно:
+            рядом должны оставаться папки `data` и `libs`.
+
+            Изменённые цены сохраняются в `%APPDATA%\StalzoneCraftCalculator\prices.json`.
           draft: false
           prerelease: false
           generate_release_notes: true
           files: |
-            dist/StalzoneCraftCalculator.exe
-            dist/StalzoneCraftCalculator-${{ github.ref_name }}-win64.zip
+            dist/StalzoneCraftCalculator-Setup-*.exe
+            dist/StalzoneCraftCalculator-*-win64.zip

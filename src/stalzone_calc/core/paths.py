@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 APP_DIR_NAME = "StalzoneCraftCalculator"
-PACKAGE_NAME = "stalzone_calc"
 
 
 def is_frozen() -> bool:
@@ -18,8 +17,7 @@ def is_frozen() -> bool:
 def resource_dir() -> Path:
     """Read-only data shipped with the app: ``seed.json`` and ``icons/``."""
     if is_frozen():
-        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-        return base / PACKAGE_NAME / "data"
+        return Path(sys.executable).parent / "data"
     return Path(__file__).resolve().parents[1] / "data"
 
 

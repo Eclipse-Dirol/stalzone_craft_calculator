@@ -1,20 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec: one-file Windows build with catalog and icons inside."""
+"""PyInstaller spec: portable onedir build with an external data folder."""
 
 from pathlib import Path
 
 PROJECT_DIR = Path(SPECPATH).parent  # noqa: F821 - provided by PyInstaller
-DATA_DIR = PROJECT_DIR / "src" / "stalzone_calc" / "data"
-
-datas = [(str(DATA_DIR / "seed.json"), "stalzone_calc/data")]
-for icon in sorted((DATA_DIR / "icons").glob("*.png")):
-    datas.append((str(icon), "stalzone_calc/data/icons"))
 
 a = Analysis(
     [str(PROJECT_DIR / "packaging" / "launcher.py")],
     pathex=[str(PROJECT_DIR / "src")],
     binaries=[],
-    datas=datas,
+    datas=[],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -28,9 +23,8 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="StalzoneCraftCalculator",
     debug=False,
     bootloader_ignore_signals=False,
@@ -44,4 +38,15 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    contents_directory="libs",
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name="StalzoneCraftCalculator",
 )
