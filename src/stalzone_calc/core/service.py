@@ -20,16 +20,6 @@ class GoodState:
     price: int | None = None
 
 
-DEFAULT_GOODS = {
-    "Мякоть Сластены": 100,
-    "Мякоть Солевика": 100,
-    "Железо": 50,
-    "Реагенты": 100,
-}
-DEFAULT_CRAFT = {"Светящийся сахар": 30, "Железо": 50}
-DEFAULT_SELECTED = "Светящийся сахар"
-
-
 class CraftService:
     """Single entry point for the UI: owns state, computes and formats."""
 
@@ -43,16 +33,6 @@ class CraftService:
         self.goods: dict[int, GoodState] = {}
         self.buy_copied = False
         self.craft_copied = False
-
-        by_name = {item.name: item.id for item in self.catalog.items.values()}
-        for name, qty in DEFAULT_GOODS.items():
-            if name in by_name:
-                self.goods[by_name[name]] = GoodState(qty=qty)
-        for name, qty in DEFAULT_CRAFT.items():
-            if name in by_name:
-                self.craft_qty[by_name[name]] = qty
-        if DEFAULT_SELECTED in by_name:
-            self.selected = by_name[DEFAULT_SELECTED]
 
     # ------------------------------------------------------------------ goods
 
@@ -329,8 +309,5 @@ class CraftService:
 
 __all__ = [
     "CraftService",
-    "DEFAULT_CRAFT",
-    "DEFAULT_GOODS",
-    "DEFAULT_SELECTED",
     "GoodState",
 ]

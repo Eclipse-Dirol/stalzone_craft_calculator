@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-17
+
+### Changed
+
+- При запуске вкладки «Скуп» и «Крафт» пусты: предметы больше не добавляются
+  автоматически, их нужно выбирать вручную.
+
 ## [0.2.1] - 2026-12-16
 
 ### Fixed
@@ -66,7 +73,8 @@
 
 - Калькулятор переведён на PySide6 с JSON-каталогом.
 
-[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.1.1...v0.1.2
