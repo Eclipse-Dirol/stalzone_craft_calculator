@@ -142,10 +142,14 @@ class GoodsCard(Card):
         self.sum_label.setText(text)
 
     def _increase(self) -> None:
-        self.qty_input.set_value(self.qty_input.value() + 1)
+        self._set_qty(self.qty_input.value() + 1)
 
     def _decrease(self) -> None:
-        self.qty_input.set_value(max(0, self.qty_input.value() - 1))
+        self._set_qty(max(0, self.qty_input.value() - 1))
+
+    def _set_qty(self, qty: int) -> None:
+        self.qty_input.set_value(qty)
+        self.qtyEdited.emit(self.item.id, qty)
 
 
 class PricesCard(Card):

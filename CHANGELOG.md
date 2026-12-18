@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-18
+
+### Fixed
+
+- Кнопки «+» и «−» в карточке скупа теперь обновляют количество в расчёте:
+  раньше менялось только поле, а сумма строки и итог оставались прежними.
+
 ## [0.2.2] - 2026-12-17
 
 ### Changed
@@ -73,7 +80,8 @@
 
 - Калькулятор переведён на PySide6 с JSON-каталогом.
 
-[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.1.2...v0.2.0
