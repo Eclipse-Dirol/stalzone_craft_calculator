@@ -19,7 +19,10 @@
     { "id": 17, "name": "Остатки приборов шепота", "icon": "icons/Остатки приборов шепота.png", "color": "#e8a83a" },
     { "id": 18, "name": "Нефтяной кокс", "icon": "icons/Нефтяной кокс.png", "color": "#e8a83a" },
     { "id": 19, "name": "Термическая смесь", "icon": "icons/Термическая смесь.png", "color": "#f0605d" },
-    { "id": 20, "name": "Нефть", "icon": "icons/Нефть.png", "color": "#e8a83a" }
+    { "id": 20, "name": "Нефть", "icon": "icons/Нефть.png", "color": "#e8a83a" },
+    { "id": 21, "name": "Мякоть лимонника", "icon": "icons/Мякоть Лимонника.png", "color": "#4fd88a" },
+    { "id": 22, "name": "Мякоть спиртня", "icon": "icons/Мякоть Спиртня.png", "color": "#4fd88a" },
+    { "id": 23, "name": "Мякоть куборбуза", "icon": "icons/Мякоть Куборбуза.png", "color": "#4fd88a" }
   ],
   "recipes": [
     { "id": "r_1", "output_item_id": 4, "output_quantity": 30, "energy_required": 1200},
