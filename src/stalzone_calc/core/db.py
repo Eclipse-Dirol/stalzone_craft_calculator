@@ -67,9 +67,12 @@ def read_seed() -> dict:
 
 
 def seed_default_prices(seed: dict) -> dict[object, float]:
-    """Maps seed item ids to default purchase prices (missing / null -> 0)."""
+    """Maps seed item ids to default purchase prices from ``prices.buy``."""
     defaults: dict[object, float] = {}
-    for entry in seed.get("prices", []):
+    prices = seed.get("prices", {})
+    if not isinstance(prices, dict):
+        return defaults
+    for entry in prices.get("buy", []):
         price = entry.get("purchase_price")
         defaults[entry.get("item_id")] = 0.0 if price is None else float(price)
     return defaults

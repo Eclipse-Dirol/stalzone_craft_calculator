@@ -164,9 +164,19 @@ def load_catalog(path: Path | str = SEED_PATH) -> Catalog:
     _check_cycles(items)
 
     # цены по умолчанию (необязательный блок); цена не задана или null = 0
+    raw_prices = data.get("prices", {})
+    if not isinstance(raw_prices, dict):
+        raise CatalogError(
+            f"{source.name}: prices должен быть объектом с разделами buy и sell"
+        )
+    for section_name in ("buy", "sell"):
+        if not isinstance(raw_prices.get(section_name, []), list):
+            raise CatalogError(
+                f"{source.name}: prices.{section_name} должен быть списком"
+            )
     defaults: dict[int, float] = {item_id: 0.0 for item_id in order}
-    for position, entry in enumerate(_as_list(data, "prices", source.name)):
-        where = f"prices[{position}]"
+    for position, entry in enumerate(raw_prices.get("buy", [])):
+        where = f"prices.buy[{position}]"
         if not isinstance(entry, dict):
             raise CatalogError(f"{where}: ожидается объект")
         item_id = _find(ids, entry.get("item_id"), f"{where}.item_id")

@@ -58,22 +58,25 @@
     { "recipe_id": "r_10", "item_id": 20,   "quantity": 1 },
     { "recipe_id": "r_10", "item_id": 12,   "quantity": 3 }
   ],
-  "prices": [
-    { "item_id": 1,   "purchase_price": 1200 },
-    { "item_id": 2, "purchase_price": 8300 },
-    { "item_id": 3, "purchase_price": 265 },
-    { "item_id": 4, "purchase_price": 3950 },
-    { "item_id": 6, "purchase_price": 1700 },
-    { "item_id": 7, "purchase_price": 450 },
-    { "item_id": 8, "purchase_price": 250 },
-    { "item_id": 9, "purchase_price": 300 },
-    { "item_id": 10, "purchase_price": 2200 },
-    { "item_id": 11, "purchase_price": 8500 },
-    { "item_id": 12, "purchase_price": 800 },
-    { "item_id": 13, "purchase_price": null },
-    { "item_id": 14, "purchase_price": null },
-    { "item_id": 15, "purchase_price": 5650 },
-    { "item_id": 16, "purchase_price": 550 },
-    { "item_id": 17, "purchase_price": 24500 }
-  ]
+  "prices": {
+    "buy": [
+      { "item_id": 1,   "purchase_price": 1200 },
+      { "item_id": 2, "purchase_price": 8300 },
+      { "item_id": 3, "purchase_price": 265 },
+      { "item_id": 4, "purchase_price": 3950 },
+      { "item_id": 6, "purchase_price": 1700 },
+      { "item_id": 7, "purchase_price": 450 },
+      { "item_id": 8, "purchase_price": 250 },
+      { "item_id": 9, "purchase_price": 300 },
+      { "item_id": 10, "purchase_price": 2200 },
+      { "item_id": 11, "purchase_price": 8500 },
+      { "item_id": 12, "purchase_price": 800 },
+      { "item_id": 13, "purchase_price": null },
+      { "item_id": 14, "purchase_price": null },
+      { "item_id": 15, "purchase_price": 5650 },
+      { "item_id": 16, "purchase_price": 550 },
+      { "item_id": 17, "purchase_price": 24500 }
+    ],
+    "sell": []
+  }
 }
