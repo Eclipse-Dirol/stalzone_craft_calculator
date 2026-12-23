@@ -75,7 +75,8 @@
       { "item_id": 14, "purchase_price": null },
       { "item_id": 15, "purchase_price": 5650 },
       { "item_id": 16, "purchase_price": 550 },
-      { "item_id": 17, "purchase_price": 24500 }
+      { "item_id": 17, "purchase_price": 24500 },
+      { "item_id": 21, "purchase_price": 1500 }
     ],
     "sell": []
   }
