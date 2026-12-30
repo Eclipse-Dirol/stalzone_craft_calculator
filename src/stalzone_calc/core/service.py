@@ -9,16 +9,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .catalog import CatalogStore
-from .calculator import build_graph, fmt, force_layout, plan, price_of
+from .calculator import build_graph, fmt, fmt_decimal, force_layout, plan, price_of
+
+ENERGY_PER_BATTERY = 5000
 
 
 @dataclass
 class GoodState:
-    """Row with quantity, lot size and an optional price-per-lot override."""
+    """Row with quantity and an optional per-row price override."""
 
     qty: int = 0
     price: int | None = None
-    lot_qty: int = 1
 
 
 class CraftService:
@@ -26,8 +27,41 @@ class CraftService:
 
     def __init__(self, store: CatalogStore) -> None:
         self.store = store
-        self.catalog, self.prices, self.defaults = store.load()
-        self.energy_price = store.load_energy_price()
+        self.catalog, loaded_prices, self.defaults = store.load()
+        self.prices = dict(loaded_prices)
+
+        self.price_stack_qty = {item_id: 1 for item_id in self.catalog.order}
+        for item_id, qty in store.load_stack_qtys().items():
+            if item_id in self.price_stack_qty:
+                self.price_stack_qty[item_id] = max(1, qty)
+        self.price_stack_override: dict[int, int | None] = {
+            item_id: None for item_id in self.catalog.order
+        }
+        for item_id in store.load_custom_item_ids():
+            if item_id not in self.price_stack_override:
+                continue
+            unit_price = loaded_prices.get(item_id, self.defaults.get(item_id, 0.0))
+            self.price_stack_override[item_id] = int(
+                round(unit_price * self.price_stack_qty[item_id])
+            )
+        self.prices = {
+            item_id: self.item_unit_price(item_id)
+            for item_id in self.catalog.order
+        }
+
+        loaded_energy_price, self.energy_qty = store.load_energy_settings()
+        self.energy_stack_override: int | None = None
+        if loaded_energy_price > 0:
+            self.energy_stack_override = int(
+                round(
+                    loaded_energy_price
+                    * self.energy_qty
+                    * ENERGY_PER_BATTERY
+                )
+            )
+            self.energy_price = loaded_energy_price
+        else:
+            self.energy_price = 0.0
 
         self.buy: set[int] = set()
         self.craft_qty: dict[int, int] = {}
@@ -40,18 +74,11 @@ class CraftService:
 
     # ------------------------------------------------------------------ goods
 
-    def good_lot_qty(self, item_id: int) -> int:
-        return max(1, self.goods[item_id].lot_qty)
-
-    def good_lot_price(self, item_id: int) -> int:
-        good = self.goods[item_id]
-        if good.price is not None:
-            return int(good.price)
-        unit_price = self.prices.get(item_id, 0.0)
-        return int(round(unit_price * self.good_lot_qty(item_id)))
-
-    def good_unit_price(self, item_id: int) -> float:
-        return self.good_lot_price(item_id) / self.good_lot_qty(item_id)
+    def good_price(self, item_id: int) -> int:
+        override = self.goods[item_id].price
+        if override is not None:
+            return int(override)
+        return int(round(self.prices.get(item_id, 0.0)))
 
     def add_good(self, item_id: int) -> None:
         self.goods[item_id] = GoodState(qty=1)
@@ -65,12 +92,8 @@ class CraftService:
         self.goods[item_id].qty = max(0, qty)
         self.buy_copied = False
 
-    def set_good_lot_price(self, item_id: int, price: int) -> None:
+    def set_good_price(self, item_id: int, price: int) -> None:
         self.goods[item_id].price = max(0, price)
-        self.buy_copied = False
-
-    def set_good_lot_qty(self, item_id: int, lot_qty: int) -> None:
-        self.goods[item_id].lot_qty = max(1, lot_qty)
         self.buy_copied = False
 
     def reset_goods_qty(self) -> None:
@@ -161,19 +184,73 @@ class CraftService:
 
     # ----------------------------------------------------------------- prices
 
-    def set_price(self, item_id: int, price: int) -> None:
+    def item_stack_qty(self, item_id: int) -> int:
+        return max(1, self.price_stack_qty.get(item_id, 1))
+
+    def item_stack_price(self, item_id: int) -> int:
+        override = self.price_stack_override.get(item_id)
+        if override is not None:
+            return override
+        unit_price = self.defaults.get(item_id, 0.0)
+        return int(round(unit_price * self.item_stack_qty(item_id)))
+
+    def item_unit_price(self, item_id: int) -> float:
+        override = self.price_stack_override.get(item_id)
+        if override is None:
+            return float(self.defaults.get(item_id, 0.0))
+        return override / self.item_stack_qty(item_id)
+
+    def set_item_stack_price(self, item_id: int, price: int) -> None:
         value = max(0, int(price))
-        self.prices[item_id] = float(value)
-        self.store.save_price(item_id, value)
+        self.price_stack_override[item_id] = value
+        self.prices[item_id] = self.item_unit_price(item_id)
+        self.store.save_price(item_id, self.prices[item_id])
+        self.craft_copied = False
+
+    def set_item_stack_qty(self, item_id: int, qty: int) -> None:
+        value = max(1, int(qty))
+        self.price_stack_qty[item_id] = value
+        self.prices[item_id] = self.item_unit_price(item_id)
+        self.store.save_stack_qty(item_id, value)
+        if self.price_stack_override.get(item_id) is not None:
+            self.store.save_price(item_id, self.prices[item_id])
+        self.craft_copied = False
+
+    def energy_stack_price(self) -> int:
+        if self.energy_stack_override is None:
+            return 0
+        return self.energy_stack_override
+
+    def _recalc_energy(self) -> None:
+        if self.energy_stack_override is None:
+            self.energy_price = 0.0
+        else:
+            self.energy_price = self.energy_stack_override / (
+                self.energy_qty * ENERGY_PER_BATTERY
+            )
+
+    def set_energy_stack_price(self, price: int) -> None:
+        self.energy_stack_override = max(0, int(price))
+        self._recalc_energy()
+        self.store.save_energy_settings(self.energy_price, self.energy_qty)
+        self.craft_copied = False
+
+    def set_energy_stack_qty(self, qty: int) -> None:
+        self.energy_qty = max(1, int(qty))
+        self._recalc_energy()
+        self.store.save_energy_settings(self.energy_price, self.energy_qty)
+        self.craft_copied = False
 
     def reset_prices(self) -> None:
         self.prices = dict(self.defaults)
-        self.energy_price = 0
+        self.price_stack_qty = {item_id: 1 for item_id in self.catalog.order}
+        self.price_stack_override = {
+            item_id: None for item_id in self.catalog.order
+        }
+        self.energy_qty = 1
+        self.energy_stack_override = None
+        self.energy_price = 0.0
         self.store.reset_prices(self.defaults)
-
-    def set_energy_price(self, price: int) -> None:
-        self.energy_price = max(0, int(price))
-        self.store.save_energy_price(self.energy_price)
         self.craft_copied = False
 
     # ------------------------------------------------------------------ views
@@ -184,10 +261,8 @@ class CraftService:
         count = 0
         for item_id, good in self.goods.items():
             item = self.catalog[item_id]
-            lot_qty = self.good_lot_qty(item_id)
-            lot_price = self.good_lot_price(item_id)
-            unit_price = self.good_unit_price(item_id)
-            row_sum = unit_price * good.qty
+            price = self.good_price(item_id)
+            row_sum = price * good.qty
             total += row_sum
             count += good.qty
             cards.append(
@@ -196,9 +271,7 @@ class CraftService:
                     "name": item.name,
                     "icon": item.icon,
                     "color": item.color,
-                    "lot_price": lot_price,
-                    "lot_qty": lot_qty,
-                    "unit_price_text": f"Цена за 1 шт: {fmt(unit_price)}",
+                    "price": price,
                     "qty": good.qty,
                     "custom_price": good.price is not None,
                     "sum_text": fmt(row_sum),
@@ -362,18 +435,36 @@ class CraftService:
         cards: list[dict] = []
         for item_id in self.catalog.order:
             item = self.catalog[item_id]
-            price = int(self.prices[item_id])
+            stack_qty = self.item_stack_qty(item_id)
+            stack_price = self.item_stack_price(item_id)
+            unit_price = self.item_unit_price(item_id)
             cards.append(
                 {
                     "id": item_id,
                     "name": item.name,
                     "icon": item.icon,
                     "color": item.color,
-                    "price": price,
+                    "stack_qty": stack_qty,
+                    "stack_price": stack_price,
+                    "unit_price_text": f"За 1 шт: {fmt(unit_price)}",
                     "visible": text in item.name.lower(),
                 }
             )
-        return {"cards": cards}
+        total_energy = self.energy_qty * ENERGY_PER_BATTERY
+        unit_price_text = fmt_decimal(self.energy_price, 4)
+        energy = {
+            "qty": self.energy_qty,
+            "stack_price": self.energy_stack_price(),
+            "unit_text": (
+                f"= {unit_price_text} за 1 ед. · {fmt(total_energy)} ед."
+            ),
+            "hint": (
+                f"1 батарея = {fmt(ENERGY_PER_BATTERY)} ед. энергии\n"
+                f"{self.energy_qty} шт = {fmt(total_energy)} ед. энергии\n"
+                f"Цена 1 ед. энергии: {unit_price_text}"
+            ),
+        }
+        return {"cards": cards, "energy": energy}
 
     def picker_view(self, kind: str, query: str = "") -> list[dict]:
         text = query.strip().lower()

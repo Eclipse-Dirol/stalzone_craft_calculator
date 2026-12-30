@@ -13,6 +13,8 @@ DATA_DIR = resource_dir()
 SEED_PATH = DATA_DIR / "seed.json"
 PRICES_PATH = user_data_dir() / "prices.json"
 ENERGY_PRICE_KEY = "__energy_price__"
+ENERGY_QTY_KEY = "__energy_qty__"
+STACK_QTY_PREFIX = "__stack_qty__:"
 
 
 class CatalogError(ValueError):
@@ -242,23 +244,60 @@ class CatalogStore:
         if key is None:
             return
         overrides = self._read_overrides()
-        overrides[key] = max(0, int(round(float(price))))
+        overrides[key] = max(0.0, float(price))
         self._write_overrides(overrides)
 
     def reset_prices(self, _defaults: dict[int, float]) -> None:
         self._write_overrides({})
 
-    def load_energy_price(self) -> int:
-        value = self._read_overrides().get(ENERGY_PRICE_KEY, 0)
-        return max(0, int(round(value)))
+    def load_custom_item_ids(self) -> set[int]:
+        keys = self._read_overrides()
+        return {
+            item_id
+            for item_id, key in self._keys.items()
+            if key in keys
+        }
 
-    def save_energy_price(self, price: int) -> None:
+    def load_stack_qtys(self) -> dict[int, int]:
         overrides = self._read_overrides()
-        value = max(0, int(round(float(price))))
-        if value:
-            overrides[ENERGY_PRICE_KEY] = float(value)
+        result: dict[int, int] = {}
+        for item_id, key in self._keys.items():
+            value = overrides.get(f"{STACK_QTY_PREFIX}{key}")
+            if value is not None:
+                result[item_id] = max(1, int(round(value)))
+        return result
+
+    def save_stack_qty(self, item_id: int, qty: int) -> None:
+        key = self._keys.get(item_id)
+        if key is None:
+            return
+        overrides = self._read_overrides()
+        stack_key = f"{STACK_QTY_PREFIX}{key}"
+        value = max(1, int(qty))
+        if value > 1:
+            overrides[stack_key] = float(value)
+        else:
+            overrides.pop(stack_key, None)
+        self._write_overrides(overrides)
+
+    def load_energy_settings(self) -> tuple[float, int]:
+        overrides = self._read_overrides()
+        price = max(0.0, float(overrides.get(ENERGY_PRICE_KEY, 0.0)))
+        qty = max(1, int(round(overrides.get(ENERGY_QTY_KEY, 1.0))))
+        return price, qty
+
+    def save_energy_settings(self, price: float, qty: int) -> None:
+        overrides = self._read_overrides()
+        value = max(0.0, float(price))
+        count = max(1, int(qty))
+        if value > 0.0:
+            overrides[ENERGY_PRICE_KEY] = value
         else:
             overrides.pop(ENERGY_PRICE_KEY, None)
+        if count > 1:
+            overrides[ENERGY_QTY_KEY] = float(count)
+        else:
+            overrides.pop(ENERGY_QTY_KEY, None)
         self._write_overrides(overrides)
 
     def close(self) -> None:

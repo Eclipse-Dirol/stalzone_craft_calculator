@@ -46,6 +46,16 @@ def fmt(value: float) -> str:
     return f"{number:,}".replace(",", " ")
 
 
+def fmt_decimal(value: float, digits: int = 2) -> str:
+    """Formats a small fractional price with a comma and no trailing zeros."""
+    text = f"{max(0.0, float(value)):.{digits}f}".rstrip("0").rstrip(".")
+    if not text:
+        text = "0"
+    if text.startswith("."):
+        text = "0" + text
+    return text.replace(".", ",")
+
+
 def price_of(catalog: Catalog, prices: dict[int, float], item_id: int) -> float:
     if item_id in prices:
         return float(prices[item_id])
@@ -165,6 +175,7 @@ def build_graph(
 ) -> GraphData:
     root_plan = plan(catalog, prices, buy, {root_id: root_qty}, energy_price)
     need = root_plan.need
+    effective_buy = buy - {root_id}
     memo: dict[int, float] = {}
 
     ids: list[int] = [root_id]
@@ -188,13 +199,11 @@ def build_graph(
         craft = bool(item.recipe) and (is_root or is_craft(catalog, buy, item_id))
         can_toggle = bool(item.recipe) and not is_root
         quantity = need.get(item_id, 0)
-        if is_root:
-            cost = root_plan.total
-        elif craft:
+        if craft:
             cost = quantity * unit_cost(
                 catalog,
                 prices,
-                buy,
+                effective_buy,
                 item_id,
                 energy_price,
                 memo=memo,
