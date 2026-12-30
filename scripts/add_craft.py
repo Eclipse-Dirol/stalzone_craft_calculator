@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Добавляет или обновляет рецепт крафта в seed.json."""
+"""Добавляет или обновляет рецепт крафта в seed.json.
+
+Умеет также создавать отсутствующие предметы (интерактивно или через
+``--create-missing``).
+"""
 
 from __future__ import annotations
 
@@ -21,8 +25,17 @@ from stalzone_calc.core.catalog import CatalogError, load_catalog  # noqa: E402
 DEFAULT_SEED = SRC / "stalzone_calc" / "data" / "seed.json"
 
 
+DEFAULT_ITEM_COLOR = "#8b919c"
+
+
 class ScriptError(Exception):
     """Ошибка входных данных или невозможности добавить рецепт."""
+
+
+class ItemNotFoundError(ScriptError):
+    def __init__(self, query: str) -> None:
+        self.query = query
+        super().__init__(f"Предмет «{query}» не найден в items.")
 
 
 # ------------------------------------------------------------------ formatting
@@ -137,7 +150,74 @@ def find_item(items: list[dict], query: str) -> dict:
             f"Найдено несколько предметов по запросу «{text}»:\n{lines}\n"
             "Уточните запрос или укажите id."
         )
-    raise ScriptError(f"Предмет «{text}» не найден в items.")
+    raise ItemNotFoundError(text)
+
+
+def next_item_id(items: list[dict]) -> int:
+    numbers: list[int] = []
+    for entry in items:
+        if not isinstance(entry, dict):
+            continue
+        value = entry.get("id")
+        if isinstance(value, bool):
+            continue
+        try:
+            numbers.append(int(str(value).strip()))
+        except ValueError:
+            continue
+    return max(numbers, default=0) + 1
+
+
+def _default_icon_path(name: str) -> str:
+    fallback = f"icons/{name}.png"
+    icons_dir = DEFAULT_SEED.parent / "icons"
+    try:
+        for candidate in icons_dir.iterdir():
+            if (
+                candidate.is_file()
+                and candidate.suffix.lower() == ".png"
+                and candidate.stem.casefold() == name.casefold()
+            ):
+                return f"icons/{candidate.name}"
+    except OSError:
+        pass
+    return fallback
+
+
+def add_item(
+    data: dict,
+    name: str,
+    icon: str | None = None,
+    color: str | None = None,
+) -> dict:
+    items: list[dict] = data["items"]
+    item_name = name.strip()
+    if not item_name:
+        raise ScriptError("Название предмета не может быть пустым.")
+    folded = item_name.casefold()
+    if any(
+        isinstance(entry, dict)
+        and str(entry.get("name", "")).casefold() == folded
+        for entry in items
+    ):
+        raise ScriptError(f"Предмет «{item_name}» уже есть в items.")
+    entry = {
+        "id": next_item_id(items),
+        "name": item_name,
+        "icon": (icon or "").strip() or _default_icon_path(item_name),
+        "color": (color or "").strip() or DEFAULT_ITEM_COLOR,
+    }
+    items.append(entry)
+    return entry
+
+
+def resolve_item(data: dict, query: str, create_missing: bool = False) -> dict:
+    try:
+        return find_item(data["items"], query)
+    except ItemNotFoundError:
+        if not create_missing:
+            raise
+        return add_item(data, query)
 
 
 def find_recipe(recipes: list[dict], output_id: Any) -> tuple[int, dict] | tuple[None, None]:
@@ -167,7 +247,9 @@ def next_recipe_id(recipes: list[dict]) -> str:
     return f"r_{number}"
 
 
-def parse_component_specs(items: list[dict], specs: list[str]) -> list[tuple[dict, int]]:
+def parse_component_specs(
+    data: dict, specs: list[str], create_missing: bool = False
+) -> list[tuple[dict, int]]:
     parsed: list[tuple[dict, int]] = []
     seen: set[str] = set()
     for spec in specs:
@@ -184,7 +266,7 @@ def parse_component_specs(items: list[dict], specs: list[str]) -> list[tuple[dic
             ) from error
         if quantity <= 0:
             raise ScriptError(f"Количество в ингредиенте «{spec}» должно быть больше нуля.")
-        entry = find_item(items, name_part)
+        entry = resolve_item(data, name_part, create_missing)
         key = str(entry.get("id")).strip()
         if key in seen:
             raise ScriptError(f"Ингредиент «{entry.get('name')}» указан несколько раз.")
@@ -324,7 +406,23 @@ def _ask_int(prompt: str, default: int | None = None, minimum: int = 0) -> int:
         return value
 
 
-def _ask_item(prompt: str, items: list[dict]) -> dict:
+def _offer_new_item(data: dict, query: str) -> dict | None:
+    items: list[dict] = data["items"]
+    text = query.strip()
+    print(f"  Предмет «{text}» не найден в items.")
+    answer = input(f"  Добавить новый предмет «{text}»? [y/N]: ").strip().casefold()
+    if answer not in ("y", "yes", "д", "да"):
+        return None
+    entry = add_item(data, text)
+    print(
+        f"  Добавлен предмет «{entry['name']}» "
+        f"(id {entry['id']}, иконка {entry['icon']}, цвет {entry['color']})."
+    )
+    return entry
+
+
+def _ask_item(prompt: str, data: dict) -> dict:
+    items: list[dict] = data["items"]
     print(prompt)
     print("Введите id или часть названия (пусто — показать список):")
     while True:
@@ -337,6 +435,10 @@ def _ask_item(prompt: str, items: list[dict]) -> dict:
             continue
         try:
             return find_item(items, query)
+        except ItemNotFoundError as error:
+            entry = _offer_new_item(data, error.query)
+            if entry is not None:
+                return entry
         except ScriptError as error:
             print(f"  {error}")
 
@@ -347,7 +449,7 @@ def read_interactive(
     items: list[dict] = data["items"]
     print("Добавление рецепта крафта в seed.json\n")
 
-    output = _ask_item("Что крафтим?", items)
+    output = _ask_item("Что крафтим?", data)
     _, existing = find_recipe(data["recipes"], output["id"])
     replace = replace_requested
     if existing is not None and not replace:
@@ -371,6 +473,10 @@ def read_interactive(
             break
         try:
             entry = find_item(items, query)
+        except ItemNotFoundError as error:
+            entry = _offer_new_item(data, error.query)
+            if entry is None:
+                continue
         except ScriptError as error:
             print(f"  {error}")
             continue
@@ -428,6 +534,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ингредиент и количество; можно повторять несколько раз.",
     )
     parser.add_argument(
+        "--create-missing",
+        action="store_true",
+        help=(
+            "Автоматически создавать отсутствующие предметы "
+            f"(иконка icons/ИМЯ.png, цвет {DEFAULT_ITEM_COLOR})."
+        ),
+    )
+    parser.add_argument(
         "--id",
         dest="recipe_id",
         help="id рецепта (по умолчанию следующий свободный r_N).",
@@ -456,6 +570,7 @@ def main(argv: list[str] | None = None) -> int:
             bool(args.component),
             args.recipe_id is not None,
             args.replace,
+            args.create_missing,
         )
     )
     if args.output is None and recipe_flags:
@@ -471,15 +586,16 @@ def main(argv: list[str] | None = None) -> int:
                 data, args.replace
             )
         else:
-            items: list[dict] = data["items"]
-            output = find_item(items, args.output)
+            output = resolve_item(data, args.output, args.create_missing)
             quantity = 1 if args.qty is None else args.qty
             energy = 0 if args.energy is None else args.energy
             if quantity < 1:
                 raise ScriptError("Количество результата должно быть больше нуля.")
             if energy < 0:
                 raise ScriptError("energy_required не может быть отрицательным.")
-            components = parse_component_specs(items, args.component)
+            components = parse_component_specs(
+                data, args.component, args.create_missing
+            )
             if not components:
                 raise ScriptError(
                     "Нужен хотя бы один ингредиент (--component ПРЕДМЕТ=КОЛИЧЕСТВО)."
@@ -507,6 +623,13 @@ def main(argv: list[str] | None = None) -> int:
     except (KeyboardInterrupt, EOFError):
         print("\nОтменено.", file=sys.stderr)
         return 130
+    except ItemNotFoundError as error:
+        print(
+            f"Ошибка: {error} "
+            "Добавьте --create-missing, чтобы создать предмет автоматически.",
+            file=sys.stderr,
+        )
+        return 1
     except (ScriptError, CatalogError) as error:
         print(f"Ошибка: {error}", file=sys.stderr)
         return 1
