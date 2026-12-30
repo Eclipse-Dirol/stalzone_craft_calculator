@@ -184,7 +184,27 @@ def load_catalog(path: Path | str = SEED_PATH) -> Catalog:
         if price is not None:
             defaults[item_id] = float(_as_int(price, f"{where}.purchase_price", 0))
 
-    return Catalog(items=items, order=tuple(order), defaults=defaults)
+    raw_colors = data.get("colors", {})
+    if not isinstance(raw_colors, dict):
+        raise CatalogError(f"{source.name}: colors должен быть объектом")
+    colors: dict[str, str] = {}
+    for code, meaning in raw_colors.items():
+        if not isinstance(code, str) or not code.strip():
+            raise CatalogError(
+                f"{source.name}: colors: ключ должен быть непустой строкой с кодом цвета"
+            )
+        if not isinstance(meaning, str) or not meaning.strip():
+            raise CatalogError(
+                f"{source.name}: colors.{code}: нужна непустая расшифровка"
+            )
+        colors[code] = meaning
+
+    return Catalog(
+        items=items,
+        order=tuple(order),
+        defaults=defaults,
+        colors=colors,
+    )
 
 
 class CatalogStore:

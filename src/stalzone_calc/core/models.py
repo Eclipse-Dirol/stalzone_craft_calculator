@@ -34,6 +34,7 @@ class Catalog:
     items: dict[int, Item] = field(default_factory=dict)
     order: tuple[int, ...] = ()
     defaults: dict[int, float] = field(default_factory=dict)
+    colors: dict[str, str] = field(default_factory=dict)
 
     def __getitem__(self, item_id: int) -> Item:
         return self.items[item_id]
