@@ -35,6 +35,7 @@ from .theme import (
 from .widgets import (
     Card,
     FlowLayout,
+    GroupedNumberInput,
     ItemPicker,
     NumberInput,
     OverlayHost,
@@ -657,7 +658,7 @@ class ProfitPage(QWidget):
                 Qt.AlignmentFlag.AlignVCenter,
             )
         )
-        self.initial_input = NumberInput(self.service.initial_balance, 42)
+        self.initial_input = GroupedNumberInput(self.service.initial_balance, 42)
         self.initial_input.setFixedWidth(150)
         self.initial_input.valueChanged.connect(self._on_initial)
         layout.addWidget(self.initial_input)

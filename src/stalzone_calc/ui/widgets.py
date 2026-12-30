@@ -93,6 +93,65 @@ class NumberInput(QLineEdit):
         self.valueChanged.emit(self.value())
 
 
+class GroupedNumberInput(QLineEdit):
+    """Editable integer input that groups thousands with spaces."""
+
+    valueChanged = Signal(int)
+    MAX_DIGITS = 9
+
+    def __init__(self, value: int = 0, height: int = 34, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setFixedHeight(height)
+        self.setMaxLength(self.MAX_DIGITS * 2)
+        self._value = 0
+        self.textEdited.connect(self._on_edited)
+        self.set_value(value)
+
+    def value(self) -> int:
+        return self._value
+
+    @staticmethod
+    def _format(value: int) -> str:
+        return f"{int(value):,}".replace(",", " ")
+
+    def set_value(self, value: int) -> None:
+        self._value = max(0, int(value))
+        self.blockSignals(True)
+        self.setText(self._format(self._value))
+        self.blockSignals(False)
+
+    def _on_edited(self, text: str) -> None:
+        digits = "".join(char for char in text if char.isdigit())
+        digits = digits[: self.MAX_DIGITS]
+        cursor = self.cursorPosition()
+        digits_left = sum(1 for char in text[:cursor] if char.isdigit())
+
+        value = int(digits) if digits else 0
+        formatted = self._format(value) if digits else ""
+        if formatted != text:
+            self.blockSignals(True)
+            self.setText(formatted)
+            self.blockSignals(False)
+
+        if digits_left <= 0:
+            position = 0
+        else:
+            position = len(formatted)
+            seen = 0
+            for index, char in enumerate(formatted):
+                if char.isdigit():
+                    seen += 1
+                    if seen == digits_left:
+                        position = index + 1
+                        break
+        self.setCursorPosition(min(position, len(formatted)))
+
+        if value != self._value:
+            self._value = value
+            self.valueChanged.emit(value)
+
+
 class Card(QFrame):
     """Card frame that paints the colored accent stripe at the top edge."""
 
@@ -380,6 +439,7 @@ def add_tile(
 __all__ = [
     "Card",
     "FlowLayout",
+    "GroupedNumberInput",
     "ItemPicker",
     "NumberInput",
     "OverlayHost",
