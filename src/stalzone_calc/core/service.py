@@ -6,18 +6,10 @@ dictionaries.  All arithmetic, catalog lookups and number formatting live here.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 from .catalog import CatalogStore
 from .calculator import build_graph, fmt, force_layout, plan, price_of
-
-
-def _signed_fmt(value: float) -> str:
-    rounded = int(math.floor(float(value) + 0.5))
-    if rounded > 0:
-        return f"+{fmt(rounded)}"
-    return fmt(rounded)
 
 
 @dataclass
@@ -40,6 +32,7 @@ class CraftService:
         self.selected: int | None = None
         self.goods: dict[int, GoodState] = {}
         self.sales: dict[int, GoodState] = {}
+        self.initial_balance = 0
         self.buy_copied = False
         self.craft_copied = False
 
@@ -95,17 +88,8 @@ class CraftService:
     def set_sale_price(self, item_id: int, price: int) -> None:
         self.sales[item_id].price = max(0, price)
 
-    def _sale_cost(self, item_id: int, qty: int) -> float:
-        if qty <= 0:
-            return 0.0
-        item = self.catalog[item_id]
-        if item.craftable and item_id not in self.buy:
-            output_qty = max(1, item.output_qty)
-            cycle_cost = plan(
-                self.catalog, self.prices, self.buy, {item_id: output_qty}
-            ).total
-            return qty * cycle_cost / output_qty
-        return qty * price_of(self.catalog, self.prices, item_id)
+    def set_initial_balance(self, value: int) -> None:
+        self.initial_balance = max(0, int(value))
 
     # ----------------------------------------------------------------- crafts
 
@@ -208,15 +192,11 @@ class CraftService:
     def profit_view(self) -> dict:
         rows: list[dict] = []
         total = 0
-        total_cost = 0.0
         for item_id, sale in self.sales.items():
             item = self.catalog[item_id]
             price = self.sale_price(item_id)
             revenue = price * sale.qty
-            cost = self._sale_cost(item_id, sale.qty)
-            profit = revenue - cost
             total += revenue
-            total_cost += cost
             rows.append(
                 {
                     "id": item_id,
@@ -225,19 +205,16 @@ class CraftService:
                     "color": item.color,
                     "price": price,
                     "qty": sale.qty,
-                    "custom_price": sale.price is not None,
                     "total_text": fmt(revenue),
-                    "profit_text": _signed_fmt(profit),
-                    "profit_positive": profit >= 0,
                 }
             )
-        total_profit = total - total_cost
+        profit = total - self.initial_balance
         return {
             "rows": rows,
+            "initial": self.initial_balance,
             "total_text": fmt(total),
-            "profit_text": _signed_fmt(total_profit),
-            "profit_positive": total_profit >= 0,
-            "cost_text": fmt(total_cost),
+            "profit_text": fmt(profit),
+            "profit_positive": profit >= 0,
         }
 
     def craft_view(self) -> dict:

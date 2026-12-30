@@ -206,12 +206,10 @@ class ProfitRow(Card):
         price: int,
         qty: int,
         total_text: str,
-        profit_text: str,
-        profit_positive: bool,
     ) -> None:
         super().__init__(accent=item.color, accent_inset=14)
         self.item = item
-        self.setFixedHeight(86)
+        self.setFixedHeight(76)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 10, 10, 10)
@@ -223,17 +221,11 @@ class ProfitRow(Card):
         icon.setPixmap(icon_pixmap(item.icon, item.color, 40))
         layout.addWidget(icon)
 
-        names = QVBoxLayout()
-        names.setContentsMargins(0, 0, 0, 0)
-        names.setSpacing(2)
         self.name_label = label(item.name, 15, TEXT, 600)
         self.name_label.setSizePolicy(
             QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
         )
-        names.addWidget(self.name_label)
-        self.profit_label = label("", 12, MUTED)
-        names.addWidget(self.profit_label)
-        layout.addLayout(names, 1)
+        layout.addWidget(self.name_label, 1)
 
         layout.addWidget(label("ЦЕНА", 11, MUTED, 700))
         self.price_input = NumberInput(price, 36)
@@ -272,23 +264,12 @@ class ProfitRow(Card):
         close.clicked.connect(lambda: self.deleted.emit(item.id))
         layout.addWidget(close)
 
-        self.set_values(price, qty, total_text, profit_text, profit_positive)
+        self.set_values(price, qty, total_text)
 
-    def set_values(
-        self,
-        price: int,
-        qty: int,
-        total_text: str,
-        profit_text: str,
-        profit_positive: bool,
-    ) -> None:
+    def set_values(self, price: int, qty: int, total_text: str) -> None:
         self.price_input.set_value(price)
         self.qty_input.set_value(qty)
         self.total_input.setText(total_text)
-        self.profit_label.setText(f"прибыль: {profit_text}")
-        self.profit_label.setStyleSheet(
-            f"color: {GREEN if profit_positive else RED}; background: transparent;"
-        )
 
 
 class CraftTile(Card):
@@ -662,29 +643,44 @@ class ProfitPage(QWidget):
     def _build_footer(self) -> QFrame:
         footer = QFrame()
         footer.setObjectName("Footer")
-        footer.setFixedHeight(100)
+        footer.setFixedHeight(96)
         layout = QHBoxLayout(footer)
-        layout.setContentsMargins(20, 12, 20, 12)
+        layout.setContentsMargins(20, 14, 20, 14)
         layout.setSpacing(10)
 
-        profit_box = QVBoxLayout()
-        profit_box.setSpacing(0)
-        profit_box.addWidget(section_title("ПРИБЫЛЬ"))
-        self.profit_label = label("0", 30, GREEN, 800)
-        profit_box.addWidget(self.profit_label)
-        self.cost_label = label("себестоимость: 0", 12, MUTED)
-        profit_box.addWidget(self.cost_label)
-        layout.addLayout(profit_box)
-        layout.addStretch(1)
+        layout.addWidget(
+            label(
+                "НАЧАЛЬНАЯ\nСУММА",
+                11,
+                MUTED,
+                700,
+                Qt.AlignmentFlag.AlignVCenter,
+            )
+        )
+        self.initial_input = NumberInput(self.service.initial_balance, 42)
+        self.initial_input.setFixedWidth(150)
+        self.initial_input.valueChanged.connect(self._on_initial)
+        layout.addWidget(self.initial_input)
 
+        layout.addSpacing(24)
         layout.addWidget(section_title("ИТОГО"))
         self.total_input = QLineEdit("0")
         self.total_input.setReadOnly(True)
         self.total_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.total_input.setFixedSize(220, 44)
-        self.total_input.setFont(font(18, 700))
+        self.total_input.setFixedSize(160, 42)
+        self.total_input.setFont(font(16, 700))
         self.total_input.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         layout.addWidget(self.total_input)
+
+        layout.addStretch(1)
+        layout.addWidget(section_title("ЧИСТЫЙ ПРОФИТ"))
+        self.profit_input = QLineEdit("0")
+        self.profit_input.setReadOnly(True)
+        self.profit_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.profit_input.setFixedSize(150, 42)
+        self.profit_input.setFont(font(16, 700))
+        self.profit_input.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        layout.addWidget(self.profit_input)
         return footer
 
     # ------------------------------------------------------------------ rows
@@ -699,8 +695,6 @@ class ProfitPage(QWidget):
                 row["price"],
                 row["qty"],
                 row["total_text"],
-                row["profit_text"],
-                row["profit_positive"],
             )
             widget.priceEdited.connect(self._on_price)
             widget.qtyEdited.connect(self._on_qty)
@@ -731,26 +725,18 @@ class ProfitPage(QWidget):
         for row in view["rows"]:
             widget = self.rows.get(row["id"])
             if widget is not None:
-                widget.set_values(
-                    row["price"],
-                    row["qty"],
-                    row["total_text"],
-                    row["profit_text"],
-                    row["profit_positive"],
-                )
+                widget.set_values(row["price"], row["qty"], row["total_text"])
         self._apply_totals(view)
 
     def refresh_prices(self) -> None:
         self.refresh_all()
 
     def _apply_totals(self, view: dict) -> None:
-        self.profit_label.setText(view["profit_text"])
-        self.profit_label.setStyleSheet(
-            f"color: {GREEN if view['profit_positive'] else RED}; "
-            "background: transparent;"
-        )
-        self.cost_label.setText(f"себестоимость: {view['cost_text']}")
         self.total_input.setText(view["total_text"])
+        self.profit_input.setText(view["profit_text"])
+        self.profit_input.setStyleSheet(
+            f"color: {GREEN if view['profit_positive'] else RED};"
+        )
 
     # --------------------------------------------------------------- actions
 
@@ -779,19 +765,17 @@ class ProfitPage(QWidget):
         self.service.set_sale_qty(item_id, value)
         self._sync_row(item_id)
 
+    def _on_initial(self, value: int) -> None:
+        self.service.set_initial_balance(value)
+        self._apply_totals(self.service.profit_view())
+
     def _sync_row(self, item_id: int) -> None:
         view = self.service.profit_view()
         for row in view["rows"]:
             if row["id"] == item_id:
                 widget = self.rows.get(item_id)
                 if widget is not None:
-                    widget.set_values(
-                        row["price"],
-                        row["qty"],
-                        row["total_text"],
-                        row["profit_text"],
-                        row["profit_positive"],
-                    )
+                    widget.set_values(row["price"], row["qty"], row["total_text"])
                 break
         self._apply_totals(view)
 

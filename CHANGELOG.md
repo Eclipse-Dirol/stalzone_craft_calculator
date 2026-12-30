@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-30
+
+### Changed
+
+- Вкладка «Прибыль» упрощена: убраны расчёт себестоимости и прибыль по
+  строкам; внизу теперь начальная сумма, итого и чистый профит
+  (итого минус начальная сумма).
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
@@ -100,7 +108,8 @@
 
 - Калькулятор переведён на PySide6 с JSON-каталогом.
 
-[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.1...v0.2.2
