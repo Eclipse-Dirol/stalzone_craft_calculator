@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QRegularExpression, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QRegularExpressionValidator
+from PySide6.QtGui import QColor, QPainter, QPen, QRegularExpressionValidator
 from PySide6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -153,7 +154,7 @@ class GroupedNumberInput(QLineEdit):
 
 
 class Card(QFrame):
-    """Card frame that paints the colored accent stripe at the top edge."""
+    """Card frame with a colored neon glow around the item color."""
 
     def __init__(
         self,
@@ -167,6 +168,14 @@ class Card(QFrame):
         self._accent_inset = accent_inset
         self.setObjectName("CardActive" if active else "Card")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        if accent:
+            glow = QGraphicsDropShadowEffect(self)
+            glow_color = QColor(accent)
+            glow_color.setAlpha(170)
+            glow.setColor(glow_color)
+            glow.setBlurRadius(26.0)
+            glow.setOffset(0.0, 0.0)
+            self.setGraphicsEffect(glow)
 
     def set_active(self, active: bool) -> None:
         name = "CardActive" if active else "Card"
@@ -190,12 +199,19 @@ class Card(QFrame):
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(self._accent))
-        width = max(0, self.width() - self._accent_inset * 2)
-        painter.drawRoundedRect(
-            QRectF(self._accent_inset, 0, width, 3), 1.5, 1.5
-        )
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        base = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        radius = 11.5
+        for width, alpha in ((7.0, 24), (4.2, 52), (2.2, 110), (1.2, 210)):
+            pen_color = QColor(self._accent)
+            pen_color.setAlpha(alpha)
+            pen = QPen(pen_color)
+            pen.setWidthF(width)
+            painter.setPen(pen)
+            inset = width / 2.0
+            rect = base.adjusted(inset, inset, -inset, -inset)
+            corner = max(1.0, radius - inset)
+            painter.drawRoundedRect(rect, corner, corner)
 
 
 class OverlayHost(QWidget):
