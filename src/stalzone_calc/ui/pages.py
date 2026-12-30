@@ -67,38 +67,67 @@ def _scrollable(content: QWidget, hide_bar: bool = False) -> QScrollArea:
 class GoodsCard(Card):
     deleted = Signal(int)
     priceEdited = Signal(int, int)
+    lotQtyEdited = Signal(int, int)
     qtyEdited = Signal(int, int)
 
-    def __init__(self, item: Item, price: int, qty: int, sum_text: str) -> None:
+    def __init__(
+        self,
+        item: Item,
+        lot_price: int,
+        lot_qty: int,
+        qty: int,
+        sum_text: str,
+        unit_price_text: str,
+    ) -> None:
         super().__init__(accent=item.color)
         self.item = item
-        self._price = price
+        self._lot_price = lot_price
+        self._lot_qty = lot_qty
         self._qty = qty
-        self.setFixedHeight(320)
+        self.setFixedHeight(348)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(6)
 
         center = QVBoxLayout()
-        center.setSpacing(10)
+        center.setSpacing(8)
         center.addStretch(1)
         icon = QLabel()
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setPixmap(icon_pixmap(item.icon, item.color, 64))
+        icon.setPixmap(icon_pixmap(item.icon, item.color, 58))
         center.addWidget(icon)
         center.addWidget(
-            label(item.name, 16, TEXT, 700, Qt.AlignmentFlag.AlignCenter)
+            label(item.name, 15, TEXT, 700, Qt.AlignmentFlag.AlignCenter)
         )
         center.addStretch(1)
         layout.addLayout(center, 1)
 
-        layout.addWidget(label("Цена за 1 шт.", 12, MUTED))
-        self.price_input = NumberInput(price)
+        lot_row = QHBoxLayout()
+        lot_row.setSpacing(8)
+        price_col = QVBoxLayout()
+        price_col.setSpacing(4)
+        price_col.addWidget(label("Цена за лот", 11, MUTED))
+        self.price_input = NumberInput(lot_price)
         self.price_input.valueChanged.connect(
             lambda value: self.priceEdited.emit(item.id, value)
         )
-        layout.addWidget(self.price_input)
+        price_col.addWidget(self.price_input)
+        lot_row.addLayout(price_col, 1)
+
+        lot_col = QVBoxLayout()
+        lot_col.setSpacing(4)
+        lot_col.addWidget(label("В лоте, шт", 11, MUTED))
+        self.lot_qty_input = NumberInput(lot_qty)
+        self.lot_qty_input.valueChanged.connect(
+            lambda value: self.lotQtyEdited.emit(item.id, value)
+        )
+        lot_col.addWidget(self.lot_qty_input)
+        lot_row.addLayout(lot_col, 1)
+        layout.addLayout(lot_row)
+
+        self.unit_label = label(unit_price_text, 11, MUTED_2)
+        layout.addWidget(self.unit_label)
 
         layout.addWidget(label("Количество", 12, MUTED))
         stepper = QHBoxLayout()
@@ -135,15 +164,25 @@ class GoodsCard(Card):
         self.close_button.move(self.width() - 34, 8)
 
     def set_price(self, price: int) -> None:
-        self._price = price
-        self.price_input.set_value(price)
+        if self._lot_price != price:
+            self._lot_price = price
+            self.price_input.set_value(price)
+
+    def set_lot_qty(self, lot_qty: int) -> None:
+        if self._lot_qty != lot_qty:
+            self._lot_qty = lot_qty
+            self.lot_qty_input.set_value(lot_qty)
 
     def set_qty(self, qty: int) -> None:
-        self._qty = qty
-        self.qty_input.set_value(qty)
+        if self._qty != qty:
+            self._qty = qty
+            self.qty_input.set_value(qty)
 
     def set_sum_text(self, text: str) -> None:
         self.sum_label.setText(text)
+
+    def set_unit_price_text(self, text: str) -> None:
+        self.unit_label.setText(text)
 
     def _increase(self) -> None:
         self._set_qty(self.qty_input.value() + 1)
@@ -163,12 +202,10 @@ class PricesCard(Card):
         self,
         item: Item,
         price: int,
-        custom: bool,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent=parent)
         self.item = item
-        self.set_border_custom(custom)
         self.setFixedHeight(158)
 
         layout = QVBoxLayout(self)
@@ -415,17 +452,20 @@ class BuyoutPage(QWidget):
         for index, row in enumerate(view["cards"]):
             card = GoodsCard(
                 self.service.catalog[row["id"]],
-                row["price"],
+                row["lot_price"],
+                row["lot_qty"],
                 row["qty"],
                 row["sum_text"],
+                row["unit_price_text"],
             )
             card.priceEdited.connect(self._on_price)
+            card.lotQtyEdited.connect(self._on_lot_qty)
             card.qtyEdited.connect(self._on_qty)
             card.deleted.connect(self._on_delete)
             self.cards[row["id"]] = card
             self.grid.addWidget(card, index // 5, index % 5)
 
-        add = add_tile(320)
+        add = add_tile(348)
         add.clicked.connect(self._open_picker)
         position = len(view["cards"])
         self.grid.addWidget(add, position // 5, position % 5)
@@ -446,7 +486,8 @@ class BuyoutPage(QWidget):
                 continue
             card = self.cards.get(row["id"])
             if card is not None:
-                card.set_price(row["price"])
+                card.set_price(row["lot_price"])
+                card.set_unit_price_text(row["unit_price_text"])
                 card.set_sum_text(row["sum_text"])
         self._apply_totals(view)
 
@@ -470,26 +511,27 @@ class BuyoutPage(QWidget):
         self.rebuild()
 
     def _on_price(self, item_id: int, value: int) -> None:
-        self.service.set_good_price(item_id, value)
-        view = self.service.buyout_view()
-        for row in view["cards"]:
-            if row["id"] == item_id:
-                card = self.cards.get(item_id)
-                if card is not None:
-                    card.set_price(row["price"])
-                    card.set_sum_text(row["sum_text"])
-                break
-        self._apply_totals(view)
-        self._copied_reset()
+        self.service.set_good_lot_price(item_id, value)
+        self._sync_row(item_id)
+
+    def _on_lot_qty(self, item_id: int, value: int) -> None:
+        self.service.set_good_lot_qty(item_id, value)
+        self._sync_row(item_id)
 
     def _on_qty(self, item_id: int, value: int) -> None:
         self.service.set_good_qty(item_id, value)
+        self._sync_row(item_id)
+
+    def _sync_row(self, item_id: int) -> None:
         view = self.service.buyout_view()
         for row in view["cards"]:
             if row["id"] == item_id:
                 card = self.cards.get(item_id)
                 if card is not None:
+                    card.set_price(row["lot_price"])
+                    card.set_lot_qty(row["lot_qty"])
                     card.set_qty(row["qty"])
+                    card.set_unit_price_text(row["unit_price_text"])
                     card.set_sum_text(row["sum_text"])
                 break
         self._apply_totals(view)
@@ -532,6 +574,11 @@ class PricesPage(QWidget):
         header.setSpacing(10)
         header.addWidget(section_title("ЦЕНЫ ЗА 1 ШТ."))
         header.addStretch(1)
+        header.addWidget(label("Энергия за 1 ед.", 12, MUTED))
+        self.energy_input = NumberInput(self.service.energy_price, 34)
+        self.energy_input.setFixedWidth(90)
+        self.energy_input.valueChanged.connect(self._on_energy)
+        header.addWidget(self.energy_input)
 
         self.search = QLineEdit()
         self.search.setPlaceholderText("Поиск предмета…")
@@ -558,7 +605,6 @@ class PricesPage(QWidget):
             card = PricesCard(
                 self.service.catalog[row["id"]],
                 row["price"],
-                row["custom"],
                 parent=content,
             )
             card.priceEdited.connect(self._on_price)
@@ -589,16 +635,14 @@ class PricesPage(QWidget):
             card = self.cards.get(row["id"])
             if card is not None:
                 card.set_price(row["price"])
-                card.set_border_custom(row["custom"])
+        self.energy_input.set_value(self.service.energy_price)
 
     def _on_price(self, item_id: int, value: int) -> None:
         self.service.set_price(item_id, value)
-        for row in self.service.prices_view()["cards"]:
-            if row["id"] == item_id:
-                card = self.cards.get(item_id)
-                if card is not None:
-                    card.set_border_custom(row["custom"])
-                break
+        self.app.price_changed()
+
+    def _on_energy(self, value: int) -> None:
+        self.service.set_energy_price(value)
         self.app.price_changed()
 
     def reset(self) -> None:
@@ -871,6 +915,9 @@ class CraftPage(QWidget):
         right.addWidget(self.cost_label)
         self.unit_label = label("за 1 шт: 0", 12, MUTED, 400, Qt.AlignmentFlag.AlignRight)
         right.addWidget(self.unit_label)
+        self.energy_label = label("", 11, MUTED, 400, Qt.AlignmentFlag.AlignRight)
+        self.energy_label.hide()
+        right.addWidget(self.energy_label)
         header.addLayout(right)
         header.setAlignment(left, Qt.AlignmentFlag.AlignBottom)
         header.setAlignment(right, Qt.AlignmentFlag.AlignBottom)
@@ -1023,6 +1070,8 @@ class CraftPage(QWidget):
         self.name_label.setText(panel["name"])
         self.cost_label.setText(panel["cost_text"])
         self.unit_label.setText(panel["unit_text"])
+        self.energy_label.setText(panel["energy_text"])
+        self.energy_label.setVisible(bool(panel["energy_text"]))
         self.graph.set_graph(panel["graph"])
 
     def _render_footer(self, view: dict) -> None:

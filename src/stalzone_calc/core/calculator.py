@@ -15,6 +15,7 @@ class Plan:
     shop: dict[int, int]
     need: dict[int, int]
     total: float
+    energy: int = 0
 
 
 @dataclass(frozen=True)
@@ -57,11 +58,54 @@ def is_craft(catalog: Catalog, buy: set[int], item_id: int) -> bool:
     return bool(item and item.recipe) and item_id not in buy
 
 
+def unit_cost(
+    catalog: Catalog,
+    prices: dict[int, float],
+    buy: set[int],
+    item_id: int,
+    energy_price: float = 0.0,
+    memo: dict[int, float] | None = None,
+) -> float:
+    """Cost of one produced unit, taking recipe output quantity into account.
+
+    A craft cycle's ingredient and energy costs are spread over all items that
+    the cycle outputs, so ``unit_cost * quantity`` gives the share of any node
+    in the next craft.  Items without a recipe or forced to buy cost their
+    purchase price.
+    """
+    if memo is None:
+        memo = {}
+    if item_id in memo:
+        return memo[item_id]
+
+    item = catalog.items[item_id]
+    if not item.recipe or item_id in buy:
+        value = price_of(catalog, prices, item_id)
+    else:
+        cycle_cost = sum(
+            component_qty
+            * unit_cost(
+                catalog,
+                prices,
+                buy,
+                component_id,
+                energy_price,
+                memo=memo,
+            )
+            for component_id, component_qty in item.recipe
+        )
+        cycle_cost += item.energy * max(0.0, float(energy_price))
+        value = cycle_cost / max(1, item.output_qty)
+    memo[item_id] = value
+    return value
+
+
 def plan(
     catalog: Catalog,
     prices: dict[int, float],
     buy: set[int],
     roots: dict[int, int],
+    energy_price: float = 0.0,
 ) -> Plan:
     """Builds the purchase list for the requested roots.
 
@@ -87,6 +131,7 @@ def plan(
 
     need: dict[int, int] = dict(roots)
     shop: dict[int, int] = {}
+    energy = 0
 
     for item_id in ordered:
         quantity = need.get(item_id, 0)
@@ -96,13 +141,18 @@ def plan(
         if item.recipe and (is_craft(catalog, buy, item_id) or item_id in roots):
             output_qty = max(1, item.output_qty)
             cycles = -(-quantity // output_qty)
+            energy += item.energy * cycles
             for component_id, component_qty in item.recipe:
                 need[component_id] = need.get(component_id, 0) + component_qty * cycles
         else:
             shop[item_id] = quantity
 
-    total = sum(quantity * price_of(catalog, prices, item_id) for item_id, quantity in shop.items())
-    return Plan(shop=shop, need=need, total=total)
+    purchase_total = sum(
+        quantity * price_of(catalog, prices, item_id)
+        for item_id, quantity in shop.items()
+    )
+    total = purchase_total + energy * max(0.0, float(energy_price))
+    return Plan(shop=shop, need=need, total=total, energy=energy)
 
 
 def build_graph(
@@ -111,8 +161,11 @@ def build_graph(
     buy: set[int],
     root_id: int,
     root_qty: int,
+    energy_price: float = 0.0,
 ) -> GraphData:
-    need = plan(catalog, prices, buy, {root_id: root_qty}).need
+    root_plan = plan(catalog, prices, buy, {root_id: root_qty}, energy_price)
+    need = root_plan.need
+    memo: dict[int, float] = {}
 
     ids: list[int] = [root_id]
     edges: list[tuple[int, int]] = []
@@ -135,8 +188,17 @@ def build_graph(
         craft = bool(item.recipe) and (is_root or is_craft(catalog, buy, item_id))
         can_toggle = bool(item.recipe) and not is_root
         quantity = need.get(item_id, 0)
-        if craft:
-            cost = plan(catalog, prices, buy, {item_id: quantity}).total
+        if is_root:
+            cost = root_plan.total
+        elif craft:
+            cost = quantity * unit_cost(
+                catalog,
+                prices,
+                buy,
+                item_id,
+                energy_price,
+                memo=memo,
+            )
         else:
             cost = quantity * price_of(catalog, prices, item_id)
         nodes[item_id] = GraphNode(

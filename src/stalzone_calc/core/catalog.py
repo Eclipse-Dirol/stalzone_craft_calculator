@@ -12,6 +12,7 @@ from .paths import resource_dir, user_data_dir
 DATA_DIR = resource_dir()
 SEED_PATH = DATA_DIR / "seed.json"
 PRICES_PATH = user_data_dir() / "prices.json"
+ENERGY_PRICE_KEY = "__energy_price__"
 
 
 class CatalogError(ValueError):
@@ -118,7 +119,7 @@ def load_catalog(path: Path | str = SEED_PATH) -> Catalog:
         items[item_id] = Item(id=item_id, name=name, key=key, icon=icon, color=color)
 
     # рецепты: сначала сами рецепты, затем их ингредиенты из recipe_components
-    recipes: dict[str, tuple[int, int]] = {}  # id рецепта -> (предмет, выход)
+    recipes: dict[str, tuple[int, int, int]] = {}  # id -> (предмет, выход, энергия)
     outputs: set[int] = set()
     for position, entry in enumerate(_as_list(data, "recipes", source.name)):
         where = f"recipes[{position}]"
@@ -135,8 +136,8 @@ def load_catalog(path: Path | str = SEED_PATH) -> Catalog:
             )
         outputs.add(output_id)
         quantity = _as_int(entry.get("output_quantity", 1), f"{where}.output_quantity", 1)
-        _as_int(entry.get("energy_required", 0), f"{where}.energy_required", 0)
-        recipes[recipe_id] = (output_id, quantity)
+        energy = _as_int(entry.get("energy_required", 0), f"{where}.energy_required", 0)
+        recipes[recipe_id] = (output_id, quantity, energy)
 
     components: dict[str, dict[int, int]] = {recipe_id: {} for recipe_id in recipes}
     for position, entry in enumerate(_as_list(data, "recipe_components", source.name)):
@@ -153,12 +154,13 @@ def load_catalog(path: Path | str = SEED_PATH) -> Catalog:
             entry.get("quantity"), f"{where}.quantity", 1
         )
 
-    for recipe_id, (output_id, quantity) in recipes.items():
+    for recipe_id, (output_id, quantity, energy) in recipes.items():
         if not components[recipe_id]:
             raise CatalogError(f"рецепт «{recipe_id}»: нет ни одного ингредиента")
         items[output_id] = replace(
             items[output_id],
             output_qty=quantity,
+            energy=energy,
             recipe=tuple(components[recipe_id].items()),
         )
     _check_cycles(items)
@@ -245,6 +247,19 @@ class CatalogStore:
 
     def reset_prices(self, _defaults: dict[int, float]) -> None:
         self._write_overrides({})
+
+    def load_energy_price(self) -> int:
+        value = self._read_overrides().get(ENERGY_PRICE_KEY, 0)
+        return max(0, int(round(value)))
+
+    def save_energy_price(self, price: int) -> None:
+        overrides = self._read_overrides()
+        value = max(0, int(round(float(price))))
+        if value:
+            overrides[ENERGY_PRICE_KEY] = float(value)
+        else:
+            overrides.pop(ENERGY_PRICE_KEY, None)
+        self._write_overrides(overrides)
 
     def close(self) -> None:
         """Compatibility with the SQLite store; JSON needs no cleanup."""

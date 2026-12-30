@@ -33,7 +33,6 @@ QMainWindow, #Root { background: #111318; }
 #Footer, #Panel { background: #171a21; border: 1px solid #262a33; border-radius: 14px; }
 #Card { background: #1a1d25; border: 1px solid #2a2f3a; border-radius: 12px; }
 #CardActive { background: #232834; border: 1px solid #e8a83a; border-radius: 12px; }
-#CardCustom { background: #1a1d25; border: 1px solid #e8a83a; border-radius: 12px; }
 #Overlay { background: #171a21; border: 1px solid #3a404d; border-radius: 14px; }
 #AddTile { background: transparent; border: 2px dashed #3a404d; border-radius: 12px; color: #a7adb8; }
 #AddTile:hover { border-color: #e8a83a; }

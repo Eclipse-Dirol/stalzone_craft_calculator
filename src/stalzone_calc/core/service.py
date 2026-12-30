@@ -14,10 +14,11 @@ from .calculator import build_graph, fmt, force_layout, plan, price_of
 
 @dataclass
 class GoodState:
-    """Row with quantity and an optional per-row price override."""
+    """Row with quantity, lot size and an optional price-per-lot override."""
 
     qty: int = 0
     price: int | None = None
+    lot_qty: int = 1
 
 
 class CraftService:
@@ -26,6 +27,7 @@ class CraftService:
     def __init__(self, store: CatalogStore) -> None:
         self.store = store
         self.catalog, self.prices, self.defaults = store.load()
+        self.energy_price = store.load_energy_price()
 
         self.buy: set[int] = set()
         self.craft_qty: dict[int, int] = {}
@@ -38,11 +40,18 @@ class CraftService:
 
     # ------------------------------------------------------------------ goods
 
-    def good_price(self, item_id: int) -> int:
-        override = self.goods[item_id].price
-        if override is not None:
-            return int(override)
-        return int(round(self.prices.get(item_id, 0.0)))
+    def good_lot_qty(self, item_id: int) -> int:
+        return max(1, self.goods[item_id].lot_qty)
+
+    def good_lot_price(self, item_id: int) -> int:
+        good = self.goods[item_id]
+        if good.price is not None:
+            return int(good.price)
+        unit_price = self.prices.get(item_id, 0.0)
+        return int(round(unit_price * self.good_lot_qty(item_id)))
+
+    def good_unit_price(self, item_id: int) -> float:
+        return self.good_lot_price(item_id) / self.good_lot_qty(item_id)
 
     def add_good(self, item_id: int) -> None:
         self.goods[item_id] = GoodState(qty=1)
@@ -56,8 +65,12 @@ class CraftService:
         self.goods[item_id].qty = max(0, qty)
         self.buy_copied = False
 
-    def set_good_price(self, item_id: int, price: int) -> None:
+    def set_good_lot_price(self, item_id: int, price: int) -> None:
         self.goods[item_id].price = max(0, price)
+        self.buy_copied = False
+
+    def set_good_lot_qty(self, item_id: int, lot_qty: int) -> None:
+        self.goods[item_id].lot_qty = max(1, lot_qty)
         self.buy_copied = False
 
     def reset_goods_qty(self) -> None:
@@ -155,7 +168,13 @@ class CraftService:
 
     def reset_prices(self) -> None:
         self.prices = dict(self.defaults)
+        self.energy_price = 0
         self.store.reset_prices(self.defaults)
+
+    def set_energy_price(self, price: int) -> None:
+        self.energy_price = max(0, int(price))
+        self.store.save_energy_price(self.energy_price)
+        self.craft_copied = False
 
     # ------------------------------------------------------------------ views
 
@@ -165,8 +184,10 @@ class CraftService:
         count = 0
         for item_id, good in self.goods.items():
             item = self.catalog[item_id]
-            price = self.good_price(item_id)
-            row_sum = price * good.qty
+            lot_qty = self.good_lot_qty(item_id)
+            lot_price = self.good_lot_price(item_id)
+            unit_price = self.good_unit_price(item_id)
+            row_sum = unit_price * good.qty
             total += row_sum
             count += good.qty
             cards.append(
@@ -175,7 +196,9 @@ class CraftService:
                     "name": item.name,
                     "icon": item.icon,
                     "color": item.color,
-                    "price": price,
+                    "lot_price": lot_price,
+                    "lot_qty": lot_qty,
+                    "unit_price_text": f"Цена за 1 шт: {fmt(unit_price)}",
                     "qty": good.qty,
                     "custom_price": good.price is not None,
                     "sum_text": fmt(row_sum),
@@ -253,9 +276,23 @@ class CraftService:
 
         qty = self.craft_qty.get(selected, 0)
         item = self.catalog[selected]
-        result = plan(self.catalog, self.prices, self.buy, {selected: qty})
-        graph = build_graph(self.catalog, self.prices, self.buy, selected, qty)
+        result = plan(
+            self.catalog,
+            self.prices,
+            self.buy,
+            {selected: qty},
+            self.energy_price,
+        )
+        graph = build_graph(
+            self.catalog,
+            self.prices,
+            self.buy,
+            selected,
+            qty,
+            self.energy_price,
+        )
         positions = force_layout(graph.order, graph.edges, graph.root)
+        energy_cost = result.energy * self.energy_price
 
         nodes: list[dict] = []
         for node_id in graph.order:
@@ -275,10 +312,16 @@ class CraftService:
                 }
             )
 
+        energy_text = ""
+        if result.energy:
+            energy_text = f"энергия: {fmt(result.energy)} ед."
+            if energy_cost:
+                energy_text += f" · {fmt(energy_cost)}"
         view["panel"] = {
             "name": f"{item.name} × {qty}",
             "cost_text": fmt(result.total),
             "unit_text": f"за 1 шт: {fmt(result.total / qty if qty else 0)}",
+            "energy_text": energy_text,
             "graph": {
                 "root": graph.root,
                 "order": list(graph.order),
@@ -305,6 +348,11 @@ class CraftService:
             f"{self.catalog[item_id].name} ×{shop_qty}"
             for item_id, shop_qty in result.shop.items()
         ]
+        if result.energy:
+            energy_line = f"Энергия: {fmt(result.energy)} ед."
+            if energy_cost:
+                energy_line += f" ({fmt(energy_cost)})"
+            lines.append(energy_line)
         lines.append(f"Итого: {fmt(result.total)}")
         view["copy_payload"] = "\n".join(lines)
         return view
@@ -322,7 +370,6 @@ class CraftService:
                     "icon": item.icon,
                     "color": item.color,
                     "price": price,
-                    "custom": float(price) != float(self.defaults[item_id]),
                     "visible": text in item.name.lower(),
                 }
             )

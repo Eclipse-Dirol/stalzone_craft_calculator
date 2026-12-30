@@ -20,6 +20,7 @@ class Item:
     icon: str = "box"
     color: str = "#8b919c"
     output_qty: int = 1
+    energy: int = 0
     recipe: tuple[tuple[int, int], ...] = ()
 
     @property

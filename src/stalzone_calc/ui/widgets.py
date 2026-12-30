@@ -185,14 +185,6 @@ class Card(QFrame):
             self.style().polish(self)
             self.update()
 
-    def set_border_custom(self, custom: bool) -> None:
-        name = "CardCustom" if custom else "Card"
-        if self.objectName() != name:
-            self.setObjectName(name)
-            self.style().unpolish(self)
-            self.style().polish(self)
-            self.update()
-
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().paintEvent(event)
         if not self._accent:
