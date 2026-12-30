@@ -2,7 +2,7 @@
 """Добавляет или обновляет рецепт крафта в seed.json.
 
 Умеет также создавать отсутствующие предметы (интерактивно или через
-``--create-missing``).
+``--create-missing``). Цвет нового предмета указывает пользователь.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from stalzone_calc.core.catalog import CatalogError, load_catalog  # noqa: E402
 DEFAULT_SEED = SRC / "stalzone_calc" / "data" / "seed.json"
 
 
-DEFAULT_ITEM_COLOR = "#8b919c"
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 class ScriptError(Exception):
@@ -184,11 +184,30 @@ def _default_icon_path(name: str) -> str:
     return fallback
 
 
+def normalize_color(data: dict, raw: str | None) -> str:
+    """Приводит цвет к виду #rrggbb; принимает код или название из colors."""
+    text = (raw or "").strip()
+    if not text:
+        raise ScriptError("Цвет предмета не указан.")
+    folded = text.casefold()
+    for code, meaning in data.get("colors", {}).items():
+        if isinstance(meaning, str) and meaning.strip().casefold() == folded:
+            return str(code).strip().lower()
+    if not text.startswith("#"):
+        text = f"#{text}"
+    if not COLOR_RE.fullmatch(text):
+        raise ScriptError(
+            f"Неверный цвет «{raw}». Нужен код в формате #RRGGBB "
+            "или название из colors."
+        )
+    return text.lower()
+
+
 def add_item(
     data: dict,
     name: str,
+    color: str | None,
     icon: str | None = None,
-    color: str | None = None,
 ) -> dict:
     items: list[dict] = data["items"]
     item_name = name.strip()
@@ -205,19 +224,29 @@ def add_item(
         "id": next_item_id(items),
         "name": item_name,
         "icon": (icon or "").strip() or _default_icon_path(item_name),
-        "color": (color or "").strip() or DEFAULT_ITEM_COLOR,
+        "color": normalize_color(data, color),
     }
     items.append(entry)
     return entry
 
 
-def resolve_item(data: dict, query: str, create_missing: bool = False) -> dict:
+def resolve_item(
+    data: dict,
+    query: str,
+    create_missing: bool = False,
+    color: str | None = None,
+) -> dict:
     try:
         return find_item(data["items"], query)
     except ItemNotFoundError:
         if not create_missing:
             raise
-        return add_item(data, query)
+        if color is None:
+            raise ScriptError(
+                f"Предмет «{query}» отсутствует в items. "
+                "Для создания укажите цвет через --color (#RRGGBB или название из colors)."
+            )
+        return add_item(data, query, color)
 
 
 def find_recipe(recipes: list[dict], output_id: Any) -> tuple[int, dict] | tuple[None, None]:
@@ -248,7 +277,10 @@ def next_recipe_id(recipes: list[dict]) -> str:
 
 
 def parse_component_specs(
-    data: dict, specs: list[str], create_missing: bool = False
+    data: dict,
+    specs: list[str],
+    create_missing: bool = False,
+    color: str | None = None,
 ) -> list[tuple[dict, int]]:
     parsed: list[tuple[dict, int]] = []
     seen: set[str] = set()
@@ -266,7 +298,7 @@ def parse_component_specs(
             ) from error
         if quantity <= 0:
             raise ScriptError(f"Количество в ингредиенте «{spec}» должно быть больше нуля.")
-        entry = resolve_item(data, name_part, create_missing)
+        entry = resolve_item(data, name_part, create_missing, color)
         key = str(entry.get("id")).strip()
         if key in seen:
             raise ScriptError(f"Ингредиент «{entry.get('name')}» указан несколько раз.")
@@ -406,14 +438,28 @@ def _ask_int(prompt: str, default: int | None = None, minimum: int = 0) -> int:
         return value
 
 
+def _ask_color(data: dict) -> str:
+    colors = data.get("colors", {})
+    if isinstance(colors, dict) and colors:
+        print("  Доступные цвета:")
+        for code, meaning in colors.items():
+            print(f"    {code} — {meaning}")
+    while True:
+        raw = input("  Цвет нового предмета (#RRGGBB или название): ").strip()
+        try:
+            return normalize_color(data, raw)
+        except ScriptError as error:
+            print(f"  {error}")
+
+
 def _offer_new_item(data: dict, query: str) -> dict | None:
-    items: list[dict] = data["items"]
     text = query.strip()
     print(f"  Предмет «{text}» не найден в items.")
     answer = input(f"  Добавить новый предмет «{text}»? [y/N]: ").strip().casefold()
     if answer not in ("y", "yes", "д", "да"):
         return None
-    entry = add_item(data, text)
+    color = _ask_color(data)
+    entry = add_item(data, text, color)
     print(
         f"  Добавлен предмет «{entry['name']}» "
         f"(id {entry['id']}, иконка {entry['icon']}, цвет {entry['color']})."
@@ -538,7 +584,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Автоматически создавать отсутствующие предметы "
-            f"(иконка icons/ИМЯ.png, цвет {DEFAULT_ITEM_COLOR})."
+            "(иконка icons/ИМЯ.png; цвет задаётся через --color)."
+        ),
+    )
+    parser.add_argument(
+        "--color",
+        help=(
+            "Цвет создаваемых предметов: код #RRGGBB или название из colors "
+            "(обязателен вместе с --create-missing)."
         ),
     )
     parser.add_argument(
@@ -571,6 +624,7 @@ def main(argv: list[str] | None = None) -> int:
             args.recipe_id is not None,
             args.replace,
             args.create_missing,
+            args.color is not None,
         )
     )
     if args.output is None and recipe_flags:
@@ -586,7 +640,10 @@ def main(argv: list[str] | None = None) -> int:
                 data, args.replace
             )
         else:
-            output = resolve_item(data, args.output, args.create_missing)
+            color = (
+                normalize_color(data, args.color) if args.color is not None else None
+            )
+            output = resolve_item(data, args.output, args.create_missing, color)
             quantity = 1 if args.qty is None else args.qty
             energy = 0 if args.energy is None else args.energy
             if quantity < 1:
@@ -594,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
             if energy < 0:
                 raise ScriptError("energy_required не может быть отрицательным.")
             components = parse_component_specs(
-                data, args.component, args.create_missing
+                data, args.component, args.create_missing, color
             )
             if not components:
                 raise ScriptError(
