@@ -110,6 +110,59 @@ def unit_cost(
     return value
 
 
+def unit_energy(
+    catalog: Catalog,
+    buy: set[int],
+    item_id: int,
+    memo: dict[int, float] | None = None,
+) -> float:
+    """Energy per produced unit, spread over recipe output and chain."""
+    if memo is None:
+        memo = {}
+    if item_id in memo:
+        return memo[item_id]
+
+    item = catalog.items[item_id]
+    if not item.recipe or item_id in buy:
+        value = 0.0
+    else:
+        value = sum(
+            component_qty
+            * unit_energy(catalog, buy, component_id, memo=memo)
+            for component_id, component_qty in item.recipe
+        )
+        value += item.energy
+        value /= max(1, item.output_qty)
+    memo[item_id] = value
+    return value
+
+
+def craft_share(
+    catalog: Catalog,
+    prices: dict[int, float],
+    buy: set[int],
+    item_id: int,
+    qty: int,
+    energy_price: float = 0.0,
+) -> tuple[float, float]:
+    """Cost and energy share attributed to ``qty`` units of the root item.
+
+    Matches the graph-node calculation: ingredient and energy costs are spread
+    over the recipe output, and the root item is always treated as crafted.
+    """
+    effective_buy = buy - {item_id}
+    cost = qty * unit_cost(
+        catalog,
+        prices,
+        effective_buy,
+        item_id,
+        energy_price,
+        memo={},
+    )
+    energy = qty * unit_energy(catalog, effective_buy, item_id, memo={})
+    return cost, energy
+
+
 def plan(
     catalog: Catalog,
     prices: dict[int, float],
@@ -286,8 +339,8 @@ def force_layout(
 
     return {
         item_id: (
-            fit(x, low_x, high_x, 66.0, 486.0),
-            fit(y, low_y, high_y, 30.0, 390.0),
+            fit(x, low_x, high_x, 90.0, 462.0),
+            fit(y, low_y, high_y, 32.0, 366.0),
         )
         for item_id, (x, y) in pos.items()
     }

@@ -70,6 +70,13 @@ QLineEdit {
     padding-left: 10px; padding-right: 10px;
 }
 QLineEdit:focus { border: 1px solid #e8a83a; }
+QLineEdit#QtyEdit {
+    background: transparent; border: 0; border-radius: 0;
+    font-size: 14px; font-weight: 700; padding: 0;
+}
+QLineEdit#QtyEdit:focus {
+    background: #1a1d24; border: 1px solid #e8a83a; border-radius: 5px;
+}
 QScrollArea { background: transparent; border: 0; }
 QScrollBar:vertical { background: transparent; width: 6px; margin: 0; }
 QScrollBar::handle:vertical { background: #2c313c; border-radius: 3px; min-height: 24px; }

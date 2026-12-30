@@ -338,10 +338,13 @@ class CraftTile(Card):
     removed = Signal(int)
     increased = Signal(int)
     decreased = Signal(int)
+    qtyEdited = Signal(int, int)
+    qtyCommitted = Signal(int, int)
 
     def __init__(self, item: Item, qty: int, active: bool = False) -> None:
         super().__init__(accent=item.color, active=active, accent_inset=14)
         self.item = item
+        self._last_qty = max(1, int(qty))
         self.setFixedSize(149, 149)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -390,10 +393,27 @@ class CraftTile(Card):
         plus.setCursor(Qt.CursorShape.PointingHandCursor)
         plus.clicked.connect(lambda: self.increased.emit(item.id))
 
-        self.qty_label = label(str(qty), 14, TEXT, 700, Qt.AlignmentFlag.AlignCenter)
+        self.qty_input = NumberInput(qty, 26)
+        self.qty_input.setObjectName("QtyEdit")
+        self.qty_input.setCursor(Qt.CursorShape.IBeamCursor)
+        self.qty_input.setToolTip("Введите количество и нажмите Enter")
+        self.qty_input.valueChanged.connect(self._on_qty_text)
+        self.qty_input.editingFinished.connect(self._on_qty_finished)
         bar.addWidget(minus)
-        bar.addWidget(self.qty_label, 1)
+        bar.addWidget(self.qty_input, 1, Qt.AlignmentFlag.AlignVCenter)
         bar.addWidget(plus)
+
+    def _on_qty_text(self, value: int) -> None:
+        if value > 0:
+            self._last_qty = value
+        self.qtyEdited.emit(self.item.id, value)
+
+    def _on_qty_finished(self) -> None:
+        if not self.qty_input.text().strip():
+            self.qty_input.set_value(self._last_qty)
+            self.qtyCommitted.emit(self.item.id, self._last_qty)
+            return
+        self.qtyCommitted.emit(self.item.id, self.qty_input.value())
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt naming
         if event.button() == Qt.MouseButton.LeftButton:
@@ -1056,6 +1076,8 @@ class CraftPage(QWidget):
             tile.removed.connect(self._remove)
             tile.increased.connect(self._increase)
             tile.decreased.connect(self._decrease)
+            tile.qtyEdited.connect(self._edit_qty)
+            tile.qtyCommitted.connect(self._commit_qty)
             self.tiles_grid.addWidget(tile, index // 4, index % 4)
 
         add = add_tile(149, icon_size=52, text_size=14, width=149)
@@ -1077,6 +1099,16 @@ class CraftPage(QWidget):
 
     def _decrease(self, item_id: int) -> None:
         self.service.step_craft(item_id, -1)
+        self.refresh_all()
+
+    def _edit_qty(self, item_id: int, qty: int) -> None:
+        if qty <= 0:
+            return
+        self.service.set_craft_qty(item_id, qty)
+        self.refresh_money()
+
+    def _commit_qty(self, item_id: int, qty: int) -> None:
+        self.service.set_craft_qty(item_id, qty)
         self.refresh_all()
 
     def _open_picker(self) -> None:

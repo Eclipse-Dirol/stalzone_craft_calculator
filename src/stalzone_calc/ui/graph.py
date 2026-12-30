@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from .theme import ACCENT, BORDER, TEXT, font
 
 CANVAS_WIDTH = 552
 CANVAS_HEIGHT = 450
-NODE_HALF_WIDTH = 60
+NODE_HALF_WIDTH = 85
 NODE_TOP = 15
+NODE_HEIGHT = 90
+LABEL_WIDTH = 170
+TITLE_FONT_SIZE = 14
+SUB_FONT_SIZE = 12
+TITLE_FLAGS = int(
+    Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop
+) | int(Qt.TextFlag.TextWordWrap)
+TEXT_FLAGS = int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
 
 
 class GraphView(QWidget):
@@ -63,7 +71,9 @@ class GraphView(QWidget):
             return None
         for item_id in reversed(self._order):
             x, y = self._pos(item_id)
-            rect = QRectF(x - NODE_HALF_WIDTH, y - NODE_TOP, NODE_HALF_WIDTH * 2, 62)
+            rect = QRectF(
+                x - NODE_HALF_WIDTH, y - NODE_TOP, NODE_HALF_WIDTH * 2, NODE_HEIGHT
+            )
             if rect.contains(point):
                 return item_id
         return None
@@ -80,6 +90,9 @@ class GraphView(QWidget):
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        title_font = font(TITLE_FONT_SIZE, 600)
+        sub_font = font(SUB_FONT_SIZE)
+        title_metrics = QFontMetrics(title_font)
 
         for first, second in self._edges:
             start = QPointF(*self._pos(first))
@@ -107,18 +120,33 @@ class GraphView(QWidget):
                 painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(QPointF(x, y), radius, radius)
 
+            title_box = QRectF(
+                x - LABEL_WIDTH / 2, y + 16, LABEL_WIDTH, 46
+            )
+            title_bounds = title_metrics.boundingRect(
+                QRect(0, 0, LABEL_WIDTH, 200), TITLE_FLAGS, node["title"]
+            )
+            title_height = min(
+                title_box.height(),
+                max(title_metrics.height(), title_bounds.height()) + 2,
+            )
             painter.setPen(QColor(TEXT))
-            painter.setFont(font(12, 600))
+            painter.setFont(title_font)
             painter.drawText(
-                QRectF(x - 70, y + 17, 140, 16),
-                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                QRectF(title_box.x(), title_box.y(), LABEL_WIDTH, title_height),
+                TITLE_FLAGS,
                 node["title"],
             )
             painter.setPen(QColor(node["sub_color"]))
-            painter.setFont(font(11))
+            painter.setFont(sub_font)
             painter.drawText(
-                QRectF(x - 70, y + 34, 140, 14),
-                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
+                QRectF(
+                    x - LABEL_WIDTH / 2,
+                    title_box.y() + title_height + 1,
+                    LABEL_WIDTH,
+                    16,
+                ),
+                TEXT_FLAGS,
                 node["sub"],
             )
 
@@ -151,8 +179,8 @@ class GraphView(QWidget):
             if not self._drag["moved"] and math.hypot(delta.x(), delta.y()) < 4:
                 return
             self._drag["moved"] = True
-            x = min(492.0, max(60.0, self._drag["start"][0] + delta.x()))
-            y = min(400.0, max(20.0, self._drag["start"][1] + delta.y()))
+            x = min(462.0, max(90.0, self._drag["start"][0] + delta.x()))
+            y = min(370.0, max(20.0, self._drag["start"][1] + delta.y()))
             self._positions[(self._root, self._drag["id"])] = (x, y)
             self.update()
             return

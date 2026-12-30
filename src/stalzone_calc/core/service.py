@@ -9,7 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .catalog import CatalogStore
-from .calculator import build_graph, fmt, fmt_decimal, force_layout, plan, price_of
+from .calculator import (
+    build_graph,
+    craft_share,
+    fmt,
+    fmt_decimal,
+    force_layout,
+    plan,
+    price_of,
+)
 
 ENERGY_PER_BATTERY = 5000
 
@@ -365,6 +373,14 @@ class CraftService:
             self.energy_price,
         )
         positions = force_layout(graph.order, graph.edges, graph.root)
+        share_cost, share_energy = craft_share(
+            self.catalog,
+            self.prices,
+            self.buy,
+            selected,
+            qty,
+            self.energy_price,
+        )
         energy_cost = result.energy * self.energy_price
 
         nodes: list[dict] = []
@@ -386,14 +402,14 @@ class CraftService:
             )
 
         energy_text = ""
-        if result.energy:
-            energy_text = f"энергия: {fmt(result.energy)} ед."
-            if energy_cost:
-                energy_text += f" · {fmt(energy_cost)}"
+        if share_energy:
+            energy_text = f"энергия: {fmt(share_energy)} ед."
+            if self.energy_price:
+                energy_text += f" · {fmt(share_energy * self.energy_price)}"
         view["panel"] = {
             "name": f"{item.name} × {qty}",
-            "cost_text": fmt(result.total),
-            "unit_text": f"за 1 шт: {fmt(result.total / qty if qty else 0)}",
+            "cost_text": fmt(share_cost),
+            "unit_text": f"за 1 шт: {fmt(share_cost / qty if qty else 0)}",
             "energy_text": energy_text,
             "graph": {
                 "root": graph.root,
@@ -404,7 +420,7 @@ class CraftService:
             },
         }
         view["footer"] = {
-            "total_text": fmt(result.total),
+            "total_text": fmt(share_cost),
             "name_text": f"{item.name} × {qty}",
             "chips": [
                 {
