@@ -21,6 +21,7 @@ MUTED_2 = "#a7adb8"
 ACCENT = "#e8a83a"
 ACCENT_HOVER = "#f4bd5c"
 GREEN = "#4fd88a"
+RED = "#f0605d"
 
 QSS = """
 QWidget {

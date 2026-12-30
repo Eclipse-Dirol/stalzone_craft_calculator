@@ -6,17 +6,25 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 
+- Вкладка «Прибыль»: список товаров с ценой продажи, количеством и итоговой
+  стоимостью строки; считает выручку, себестоимость и прибыль по каждому
+  товару и общую прибыль.
 - Скрипт `scripts/add_craft.py` для добавления и замены рецептов крафта
   в `seed.json` (CLI-аргументы или интерактивный режим, проверка каталогом).
   Отсутствующие предметы можно создать на месте: интерактивно по запросу
   или автоматически через `--create-missing`.
+- В `seed.json` добавлена закупочная цена «Мякоть лимонника» — 1500.
 
 ### Changed
 
 - В `seed.json` блок `prices` разделён на секции `buy` и `sell`: текущие
   закупочные цены перенесены в `buy`, `sell` пока пустой задел для будущей вкладки.
+- Панель вкладок в шапке отделена от верхней и нижней линий небольшими
+  отступами и выглядит как отдельный «островок».
 
 ## [0.2.3] - 2026-12-18
 
@@ -92,7 +100,8 @@
 
 - Калькулятор переведён на PySide6 с JSON-каталогом.
 
-[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.0...v0.2.1

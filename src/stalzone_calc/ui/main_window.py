@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from ..core.catalog import CatalogStore
 from ..core.service import CraftService
-from .pages import BuyoutPage, CraftPage, PricesPage
+from .pages import BuyoutPage, CraftPage, PricesPage, ProfitPage
 from .theme import MUTED, TEXT, label
 
 
@@ -49,17 +49,19 @@ class MainWindow(QMainWindow):
         self.buyout_page = BuyoutPage(self)
         self.craft_page = CraftPage(self)
         self.prices_page = PricesPage(self)
+        self.profit_page = ProfitPage(self)
         self.stack.addWidget(self.buyout_page)
         self.stack.addWidget(self.craft_page)
         self.stack.addWidget(self.prices_page)
+        self.stack.addWidget(self.profit_page)
         layout.addWidget(self.stack, 1)
 
     def _build_header(self) -> QFrame:
         header = QFrame()
         header.setObjectName("Header")
-        header.setFixedHeight(60)
+        header.setFixedHeight(64)
         layout = QHBoxLayout(header)
-        layout.setContentsMargins(16, 0, 16, 0)
+        layout.setContentsMargins(16, 10, 16, 10)
         layout.setSpacing(0)
 
         left = QWidget()
@@ -89,7 +91,7 @@ class MainWindow(QMainWindow):
 
         self.tabs = QButtonGroup(self)
         self.tabs.setExclusive(True)
-        for index, name in enumerate(("Скуп", "Крафт", "Цены")):
+        for index, name in enumerate(("Скуп", "Крафт", "Цены", "Прибыль")):
             button = QPushButton(name)
             button.setObjectName("Tab")
             button.setCheckable(True)
@@ -111,12 +113,15 @@ class MainWindow(QMainWindow):
 
     def stack_set_index(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
+        if index == 3:
+            self.profit_page.refresh_all()
 
     # ----------------------------------------------------------------- state
 
     def price_changed(self) -> None:
         self.buyout_page.refresh_prices()
         self.craft_page.refresh_money()
+        self.profit_page.refresh_prices()
 
     # ---------------------------------------------------------------- closing
 

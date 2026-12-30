@@ -6,15 +6,23 @@ dictionaries.  All arithmetic, catalog lookups and number formatting live here.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .catalog import CatalogStore
 from .calculator import build_graph, fmt, force_layout, plan, price_of
 
 
+def _signed_fmt(value: float) -> str:
+    rounded = int(math.floor(float(value) + 0.5))
+    if rounded > 0:
+        return f"+{fmt(rounded)}"
+    return fmt(rounded)
+
+
 @dataclass
 class GoodState:
-    """Buyout row: quantity and an optional per-row price override."""
+    """Row with quantity and an optional per-row price override."""
 
     qty: int = 0
     price: int | None = None
@@ -31,6 +39,7 @@ class CraftService:
         self.craft_qty: dict[int, int] = {}
         self.selected: int | None = None
         self.goods: dict[int, GoodState] = {}
+        self.sales: dict[int, GoodState] = {}
         self.buy_copied = False
         self.craft_copied = False
 
@@ -65,6 +74,38 @@ class CraftService:
 
     def set_buy_copied(self, value: bool) -> None:
         self.buy_copied = value
+
+    # ------------------------------------------------------------------ sales
+
+    def sale_price(self, item_id: int) -> int:
+        override = self.sales[item_id].price
+        if override is not None:
+            return int(override)
+        return int(round(self.prices.get(item_id, 0.0)))
+
+    def add_sale(self, item_id: int) -> None:
+        self.sales[item_id] = GoodState(qty=1)
+
+    def remove_sale(self, item_id: int) -> None:
+        self.sales.pop(item_id, None)
+
+    def set_sale_qty(self, item_id: int, qty: int) -> None:
+        self.sales[item_id].qty = max(0, qty)
+
+    def set_sale_price(self, item_id: int, price: int) -> None:
+        self.sales[item_id].price = max(0, price)
+
+    def _sale_cost(self, item_id: int, qty: int) -> float:
+        if qty <= 0:
+            return 0.0
+        item = self.catalog[item_id]
+        if item.craftable and item_id not in self.buy:
+            output_qty = max(1, item.output_qty)
+            cycle_cost = plan(
+                self.catalog, self.prices, self.buy, {item_id: output_qty}
+            ).total
+            return qty * cycle_cost / output_qty
+        return qty * price_of(self.catalog, self.prices, item_id)
 
     # ----------------------------------------------------------------- crafts
 
@@ -162,6 +203,41 @@ class CraftService:
             "count_text": f"Всего штук: {count}",
             "copy_text": "Скопировано" if self.buy_copied else "Копировать",
             "copy_payload": str(round(total)),
+        }
+
+    def profit_view(self) -> dict:
+        rows: list[dict] = []
+        total = 0
+        total_cost = 0.0
+        for item_id, sale in self.sales.items():
+            item = self.catalog[item_id]
+            price = self.sale_price(item_id)
+            revenue = price * sale.qty
+            cost = self._sale_cost(item_id, sale.qty)
+            profit = revenue - cost
+            total += revenue
+            total_cost += cost
+            rows.append(
+                {
+                    "id": item_id,
+                    "name": item.name,
+                    "icon": item.icon,
+                    "color": item.color,
+                    "price": price,
+                    "qty": sale.qty,
+                    "custom_price": sale.price is not None,
+                    "total_text": fmt(revenue),
+                    "profit_text": _signed_fmt(profit),
+                    "profit_positive": profit >= 0,
+                }
+            )
+        total_profit = total - total_cost
+        return {
+            "rows": rows,
+            "total_text": fmt(total),
+            "profit_text": _signed_fmt(total_profit),
+            "profit_positive": total_profit >= 0,
+            "cost_text": fmt(total_cost),
         }
 
     def craft_view(self) -> dict:
@@ -280,6 +356,9 @@ class CraftService:
         if kind == "goods":
             candidates = self.catalog.order
             excluded = set(self.goods)
+        elif kind == "sales":
+            candidates = self.catalog.order
+            excluded = set(self.sales)
         elif kind == "crafts":
             candidates = self.catalog.craftable_ids()
             excluded = {

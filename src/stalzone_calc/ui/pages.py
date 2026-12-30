@@ -1,4 +1,4 @@
-"""The three application pages: buyout, craft and prices."""
+"""The application pages: buyout, craft, prices and profit."""
 
 from __future__ import annotations
 
@@ -22,8 +22,11 @@ from ..core.models import Item
 from .graph import GraphView
 from .icons import icon_pixmap
 from .theme import (
+    ACCENT,
     GREEN,
     MUTED,
+    MUTED_2,
+    RED,
     TEXT,
     font,
     label,
@@ -190,6 +193,102 @@ class PricesCard(Card):
 
     def set_price(self, price: int) -> None:
         self.price_input.set_value(price)
+
+
+class ProfitRow(Card):
+    priceEdited = Signal(int, int)
+    qtyEdited = Signal(int, int)
+    deleted = Signal(int)
+
+    def __init__(
+        self,
+        item: Item,
+        price: int,
+        qty: int,
+        total_text: str,
+        profit_text: str,
+        profit_positive: bool,
+    ) -> None:
+        super().__init__(accent=item.color, accent_inset=14)
+        self.item = item
+        self.setFixedHeight(86)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(16, 10, 10, 10)
+        layout.setSpacing(12)
+
+        icon = QLabel()
+        icon.setFixedSize(44, 44)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon.setPixmap(icon_pixmap(item.icon, item.color, 40))
+        layout.addWidget(icon)
+
+        names = QVBoxLayout()
+        names.setContentsMargins(0, 0, 0, 0)
+        names.setSpacing(2)
+        self.name_label = label(item.name, 15, TEXT, 600)
+        self.name_label.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
+        names.addWidget(self.name_label)
+        self.profit_label = label("", 12, MUTED)
+        names.addWidget(self.profit_label)
+        layout.addLayout(names, 1)
+
+        layout.addWidget(label("ЦЕНА", 11, MUTED, 700))
+        self.price_input = NumberInput(price, 36)
+        self.price_input.setFixedWidth(130)
+        self.price_input.valueChanged.connect(
+            lambda value: self.priceEdited.emit(item.id, value)
+        )
+        layout.addWidget(self.price_input)
+
+        layout.addWidget(label("КОЛ-ВО", 11, MUTED, 700))
+        self.qty_input = NumberInput(qty, 36)
+        self.qty_input.setFixedWidth(92)
+        self.qty_input.valueChanged.connect(
+            lambda value: self.qtyEdited.emit(item.id, value)
+        )
+        layout.addWidget(self.qty_input)
+
+        total_caption = label(
+            "ИТОГОВАЯ\nСТОИМОСТЬ",
+            11,
+            MUTED,
+            700,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+        )
+        total_caption.setFixedWidth(116)
+        layout.addWidget(total_caption)
+
+        self.total_input = QLineEdit(total_text)
+        self.total_input.setReadOnly(True)
+        self.total_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.total_input.setFixedSize(150, 36)
+        self.total_input.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        layout.addWidget(self.total_input)
+
+        close = flat_button("×", 28, 28, 18)
+        close.clicked.connect(lambda: self.deleted.emit(item.id))
+        layout.addWidget(close)
+
+        self.set_values(price, qty, total_text, profit_text, profit_positive)
+
+    def set_values(
+        self,
+        price: int,
+        qty: int,
+        total_text: str,
+        profit_text: str,
+        profit_positive: bool,
+    ) -> None:
+        self.price_input.set_value(price)
+        self.qty_input.set_value(qty)
+        self.total_input.setText(total_text)
+        self.profit_label.setText(f"прибыль: {profit_text}")
+        self.profit_label.setStyleSheet(
+            f"color: {GREEN if profit_positive else RED}; background: transparent;"
+        )
 
 
 class CraftTile(Card):
@@ -524,6 +623,177 @@ class PricesPage(QWidget):
         self.service.reset_prices()
         self.refresh_prices()
         self.app.price_changed()
+
+
+class ProfitPage(QWidget):
+    def __init__(self, app) -> None:
+        super().__init__()
+        self.app = app
+        self.service = app.service
+        self.rows: dict[int, ProfitRow] = {}
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 12, 16, 16)
+        root.setSpacing(12)
+
+        self.host = OverlayHost()
+        host_layout = self.host.layout()
+        host_layout.setSpacing(10)
+
+        content = QWidget()
+        self.list_layout = QVBoxLayout(content)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(10)
+        self.list_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        host_layout.addWidget(_scrollable(content), 1)
+        root.addWidget(self.host, 1)
+
+        self.picker = ItemPicker(
+            columns=8, row_height=120, title="Выберите товар", close_height=34
+        )
+        self.picker.itemChosen.connect(self._add_item)
+        self.host.set_overlay(self.picker)
+
+        root.addWidget(self._build_footer())
+        self.rebuild()
+
+    # ---------------------------------------------------------------- footer
+
+    def _build_footer(self) -> QFrame:
+        footer = QFrame()
+        footer.setObjectName("Footer")
+        footer.setFixedHeight(100)
+        layout = QHBoxLayout(footer)
+        layout.setContentsMargins(20, 12, 20, 12)
+        layout.setSpacing(10)
+
+        profit_box = QVBoxLayout()
+        profit_box.setSpacing(0)
+        profit_box.addWidget(section_title("ПРИБЫЛЬ"))
+        self.profit_label = label("0", 30, GREEN, 800)
+        profit_box.addWidget(self.profit_label)
+        self.cost_label = label("себестоимость: 0", 12, MUTED)
+        profit_box.addWidget(self.cost_label)
+        layout.addLayout(profit_box)
+        layout.addStretch(1)
+
+        layout.addWidget(section_title("ИТОГО"))
+        self.total_input = QLineEdit("0")
+        self.total_input.setReadOnly(True)
+        self.total_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.total_input.setFixedSize(220, 44)
+        self.total_input.setFont(font(18, 700))
+        self.total_input.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        layout.addWidget(self.total_input)
+        return footer
+
+    # ------------------------------------------------------------------ rows
+
+    def rebuild(self) -> None:
+        clear_layout(self.list_layout)
+        self.rows.clear()
+        view = self.service.profit_view()
+        for row in view["rows"]:
+            widget = ProfitRow(
+                self.service.catalog[row["id"]],
+                row["price"],
+                row["qty"],
+                row["total_text"],
+                row["profit_text"],
+                row["profit_positive"],
+            )
+            widget.priceEdited.connect(self._on_price)
+            widget.qtyEdited.connect(self._on_qty)
+            widget.deleted.connect(self._on_delete)
+            self.rows[row["id"]] = widget
+            self.list_layout.addWidget(widget)
+        self.list_layout.addWidget(self._build_add_button())
+        self._apply_totals(view)
+
+    def _build_add_button(self) -> QPushButton:
+        button = QPushButton()
+        button.setObjectName("AddTile")
+        button.setFixedHeight(72)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QHBoxLayout(button)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon = QLabel()
+        icon.setPixmap(icon_pixmap("plus", ACCENT, 28, stroke=2.0))
+        layout.addWidget(icon)
+        layout.addWidget(label("Добавить товар", 14, MUTED_2, 600))
+        button.clicked.connect(self._open_picker)
+        return button
+
+    def refresh_all(self) -> None:
+        view = self.service.profit_view()
+        for row in view["rows"]:
+            widget = self.rows.get(row["id"])
+            if widget is not None:
+                widget.set_values(
+                    row["price"],
+                    row["qty"],
+                    row["total_text"],
+                    row["profit_text"],
+                    row["profit_positive"],
+                )
+        self._apply_totals(view)
+
+    def refresh_prices(self) -> None:
+        self.refresh_all()
+
+    def _apply_totals(self, view: dict) -> None:
+        self.profit_label.setText(view["profit_text"])
+        self.profit_label.setStyleSheet(
+            f"color: {GREEN if view['profit_positive'] else RED}; "
+            "background: transparent;"
+        )
+        self.cost_label.setText(f"себестоимость: {view['cost_text']}")
+        self.total_input.setText(view["total_text"])
+
+    # --------------------------------------------------------------- actions
+
+    def _open_picker(self) -> None:
+        entries = [
+            (row["id"], row["name"], row["icon"], row["color"])
+            for row in self.service.picker_view("sales")
+        ]
+        self.picker.set_items(entries)
+        self.host.show_overlay()
+
+    def _add_item(self, item_id: int) -> None:
+        self.service.add_sale(item_id)
+        self.host.hide_overlay()
+        self.rebuild()
+
+    def _on_delete(self, item_id: int) -> None:
+        self.service.remove_sale(item_id)
+        self.rebuild()
+
+    def _on_price(self, item_id: int, value: int) -> None:
+        self.service.set_sale_price(item_id, value)
+        self._sync_row(item_id)
+
+    def _on_qty(self, item_id: int, value: int) -> None:
+        self.service.set_sale_qty(item_id, value)
+        self._sync_row(item_id)
+
+    def _sync_row(self, item_id: int) -> None:
+        view = self.service.profit_view()
+        for row in view["rows"]:
+            if row["id"] == item_id:
+                widget = self.rows.get(item_id)
+                if widget is not None:
+                    widget.set_values(
+                        row["price"],
+                        row["qty"],
+                        row["total_text"],
+                        row["profit_text"],
+                        row["profit_positive"],
+                    )
+                break
+        self._apply_totals(view)
 
 
 class CraftPage(QWidget):
