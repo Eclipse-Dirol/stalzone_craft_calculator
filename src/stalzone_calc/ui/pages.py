@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QFontMetrics, QGuiApplication
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -47,6 +47,29 @@ from .widgets import (
     hline,
     step_button,
 )
+
+
+def _wrap_two_lines(text: str, metrics: QFontMetrics, width: int) -> str:
+    """Break a long name into two balanced lines that fit the given width."""
+    if metrics.horizontalAdvance(text) <= width:
+        return text
+    words = text.split()
+    if len(words) <= 1:
+        return text
+    best: tuple[int, int] | None = None
+    for index in range(1, len(words)):
+        first = " ".join(words[:index])
+        second = " ".join(words[index:])
+        widest = max(
+            metrics.horizontalAdvance(first),
+            metrics.horizontalAdvance(second),
+        )
+        if widest <= width and (best is None or widest < best[0]):
+            best = (widest, index)
+    if best is None:
+        return text
+    index = best[1]
+    return f"{' '.join(words[:index])}\n{' '.join(words[index:])}"
 
 
 def _scrollable(content: QWidget, hide_bar: bool = False) -> QScrollArea:
@@ -360,7 +383,7 @@ class CraftTile(Card):
         self.icon_label.setPixmap(icon_pixmap(item.icon, item.color, 50))
 
         self.name_label = label(
-            item.name,
+            "",
             13,
             TEXT,
             600,
@@ -369,6 +392,9 @@ class CraftTile(Card):
         )
         self.name_label.setParent(self)
         self.name_label.setGeometry(8, 68, 133, 38)
+        self.name_label.setText(
+            _wrap_two_lines(item.name, self.name_label.fontMetrics(), 133)
+        )
         self.name_label.setToolTip(item.name)
 
         self.qty_bar = QWidget(self)

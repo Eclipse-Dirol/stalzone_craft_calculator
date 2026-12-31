@@ -472,7 +472,7 @@ class CraftService:
         energy = {
             "qty": self.energy_qty,
             "stack_price": stack_price,
-            "unit_text": f"= {battery_price_text} за 1 шт.",
+            "unit_text": f"= {unit_price_text} за 1 ед. энергии",
             "hint": (
                 f"1 батарея = {fmt(ENERGY_PER_BATTERY)} ед. энергии\n"
                 f"{self.energy_qty} шт = {fmt(total_energy)} ед. энергии\n"

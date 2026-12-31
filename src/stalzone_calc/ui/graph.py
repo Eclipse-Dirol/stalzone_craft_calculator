@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
 from .theme import ACCENT, BORDER, TEXT, font
@@ -113,30 +113,34 @@ class GraphView(QWidget):
             painter.setOpacity(1.0 if self._is_near(item_id) else 0.35)
 
             radius = node["size"] / 2.0
+            if node.get("root"):
+                glow_radius = radius + 18
+                glow = QRadialGradient(QPointF(x, y), glow_radius)
+                color = QColor(node["fill"])
+                core = QColor(color)
+                core.setAlpha(130)
+                middle = QColor(color)
+                middle.setAlpha(50)
+                outer = QColor(color)
+                outer.setAlpha(0)
+                glow.setColorAt(0.0, core)
+                glow.setColorAt(radius / glow_radius, core)
+                glow.setColorAt(
+                    min(0.85, (radius + 7) / glow_radius), middle
+                )
+                glow.setColorAt(1.0, outer)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(glow)
+                painter.drawEllipse(
+                    QPointF(x, y), glow_radius, glow_radius
+                )
+
             painter.setBrush(QColor(node["fill"]))
             if node["ring"]:
                 painter.setPen(QPen(QColor(ACCENT), 3))
             else:
                 painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(QPointF(x, y), radius, radius)
-
-            if node.get("root"):
-                star = QPainterPath()
-                for point_index in range(10):
-                    angle = math.radians(-90 + point_index * 36)
-                    point_radius = 7.5 if point_index % 2 == 0 else 3.2
-                    point = QPointF(
-                        x + math.cos(angle) * point_radius,
-                        y + math.sin(angle) * point_radius,
-                    )
-                    if point_index == 0:
-                        star.moveTo(point)
-                    else:
-                        star.lineTo(point)
-                star.closeSubpath()
-                painter.setPen(QPen(QColor("#111318"), 1.2))
-                painter.setBrush(QColor("#ffffff"))
-                painter.drawPath(star)
 
             title_box = QRectF(
                 x - LABEL_WIDTH / 2, y + 16, LABEL_WIDTH, 46
