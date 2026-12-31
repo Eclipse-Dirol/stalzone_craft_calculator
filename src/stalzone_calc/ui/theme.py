@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QLabel, QWidget
 
 BG = "#111318"
@@ -122,6 +122,29 @@ def label(
         widget.setAlignment(align)
     widget.setWordWrap(wrap)
     return widget
+
+
+def wrap_two_lines(text: str, metrics: QFontMetrics, width: int) -> str:
+    """Break a long name into two balanced lines that fit the given width."""
+    if metrics.horizontalAdvance(text) <= width:
+        return text
+    words = text.split()
+    if len(words) <= 1:
+        return text
+    best: tuple[int, int] | None = None
+    for index in range(1, len(words)):
+        first = " ".join(words[:index])
+        second = " ".join(words[index:])
+        widest = max(
+            metrics.horizontalAdvance(first),
+            metrics.horizontalAdvance(second),
+        )
+        if widest <= width and (best is None or widest < best[0]):
+            best = (widest, index)
+    if best is None:
+        return text
+    index = best[1]
+    return f"{' '.join(words[:index])}\n{' '.join(words[index:])}"
 
 
 def section_title(text: str) -> QLabel:

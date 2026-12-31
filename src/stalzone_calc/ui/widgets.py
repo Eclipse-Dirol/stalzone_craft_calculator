@@ -14,12 +14,21 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from .icons import icon_pixmap
-from .theme import ACCENT, MUTED, MUTED_2, TEXT, font, label
+from .theme import (
+    ACCENT,
+    MUTED,
+    MUTED_2,
+    TEXT,
+    font,
+    label,
+    wrap_two_lines,
+)
 
 
 def hline() -> QFrame:
@@ -241,6 +250,30 @@ class OverlayHost(QWidget):
             self._overlay.setGeometry(self.rect())
 
 
+class WrapLabel(QLabel):
+    """Label that balances its text into two lines when it does not fit."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self._raw_text = text
+        self.setWordWrap(True)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
+        self.setToolTip(text)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self._refresh_text()
+
+    def _refresh_text(self) -> None:
+        wrapped = wrap_two_lines(
+            self._raw_text, self.fontMetrics(), max(1, self.width())
+        )
+        if self.text() != wrapped:
+            self.setText(wrapped)
+
+
 class ItemPicker(QWidget):
     """Overlay with a grid of pickable items."""
 
@@ -327,7 +360,12 @@ class ItemPicker(QWidget):
             icon_label = QLabel()
             icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             icon_label.setPixmap(icon_pixmap(icon, color, self._icon_size, self._icon_stroke))
-            name_label = label(name, 13, TEXT, 600, Qt.AlignmentFlag.AlignCenter)
+            name_label = WrapLabel(name)
+            name_label.setFont(font(13, 600))
+            name_label.setStyleSheet(f"color: {TEXT}; background: transparent;")
+            name_label.setAlignment(
+                Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter
+            )
 
             layout.addStretch(1)
             layout.addWidget(icon_label, 0, Qt.AlignmentFlag.AlignHCenter)
