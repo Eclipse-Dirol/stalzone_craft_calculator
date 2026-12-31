@@ -389,6 +389,7 @@ class CraftService:
             nodes.append(
                 {
                     "id": node.item_id,
+                    "root": node_id == graph.root,
                     "qty": node.qty,
                     "craft": node.craft,
                     "can_toggle": node.can_toggle,
@@ -404,8 +405,6 @@ class CraftService:
         energy_text = ""
         if share_energy:
             energy_text = f"энергия: {fmt(share_energy)} ед."
-            if self.energy_price:
-                energy_text += f" · {fmt(share_energy * self.energy_price)}"
         view["panel"] = {
             "name": f"{item.name} × {qty}",
             "cost_text": fmt(share_cost),
@@ -468,15 +467,16 @@ class CraftService:
             )
         total_energy = self.energy_qty * ENERGY_PER_BATTERY
         unit_price_text = fmt_decimal(self.energy_price, 4)
+        stack_price = self.energy_stack_price()
+        battery_price_text = fmt(stack_price / self.energy_qty)
         energy = {
             "qty": self.energy_qty,
-            "stack_price": self.energy_stack_price(),
-            "unit_text": (
-                f"= {unit_price_text} за 1 ед. · {fmt(total_energy)} ед."
-            ),
+            "stack_price": stack_price,
+            "unit_text": f"= {battery_price_text} за 1 шт.",
             "hint": (
                 f"1 батарея = {fmt(ENERGY_PER_BATTERY)} ед. энергии\n"
                 f"{self.energy_qty} шт = {fmt(total_energy)} ед. энергии\n"
+                f"Цена 1 батареи: {battery_price_text}\n"
                 f"Цена 1 ед. энергии: {unit_price_text}"
             ),
         }

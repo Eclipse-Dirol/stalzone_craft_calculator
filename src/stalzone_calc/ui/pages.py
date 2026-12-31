@@ -355,19 +355,21 @@ class CraftTile(Card):
         self.remove_button.raise_()
 
         self.icon_label = QLabel(self)
-        self.icon_label.setGeometry(0, 24, 149, 56)
+        self.icon_label.setGeometry(0, 16, 149, 52)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icon_label.setPixmap(icon_pixmap(item.icon, item.color, 50))
 
-        self.name_label = label(item.name, 13, TEXT, 600, Qt.AlignmentFlag.AlignCenter)
-        self.name_label.setParent(self)
-        self.name_label.setGeometry(0, 82, 149, 20)
-        self.name_label.setToolTip(item.name)
-        self.name_label.setText(
-            self.name_label.fontMetrics().elidedText(
-                item.name, Qt.TextElideMode.ElideRight, 137
-            )
+        self.name_label = label(
+            item.name,
+            13,
+            TEXT,
+            600,
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter,
+            wrap=True,
         )
+        self.name_label.setParent(self)
+        self.name_label.setGeometry(8, 68, 133, 38)
+        self.name_label.setToolTip(item.name)
 
         self.qty_bar = QWidget(self)
         self.qty_bar.setObjectName("QtyBar")
@@ -458,9 +460,13 @@ class BuyoutPage(QWidget):
         root.addWidget(self.host, 1)
 
         self.picker = ItemPicker(
-            columns=8, row_height=120, title="Выберите товар", close_height=34
+            columns=8,
+            row_height=120,
+            searchable=True,
+            close_height=34,
         )
         self.picker.itemChosen.connect(self._add_good)
+        self.picker.searchChanged.connect(self._filter_picker)
         self.host.set_overlay(self.picker)
 
         root.addWidget(self._build_footer())
@@ -541,16 +547,23 @@ class BuyoutPage(QWidget):
     # --------------------------------------------------------------- actions
 
     def _open_picker(self) -> None:
+        self._filter_picker("")
+        self.picker.clear_search()
+        self.host.show_overlay()
+        if self.picker.search is not None:
+            self.picker.search.setFocus()
+
+    def _filter_picker(self, text: str) -> None:
         entries = [
             (row["id"], row["name"], row["icon"], row["color"])
-            for row in self.service.picker_view("goods")
+            for row in self.service.picker_view("goods", text)
         ]
         self.picker.set_items(entries)
-        self.host.show_overlay()
 
     def _add_good(self, item_id: int) -> None:
         self.service.add_good(item_id)
         self.host.hide_overlay()
+        self.picker.clear_search()
         self.rebuild()
 
     def _on_delete(self, item_id: int) -> None:
@@ -799,9 +812,13 @@ class ProfitPage(QWidget):
         root.addWidget(self.host, 1)
 
         self.picker = ItemPicker(
-            columns=8, row_height=120, title="Выберите товар", close_height=34
+            columns=8,
+            row_height=120,
+            searchable=True,
+            close_height=34,
         )
         self.picker.itemChosen.connect(self._add_item)
+        self.picker.searchChanged.connect(self._filter_picker)
         self.host.set_overlay(self.picker)
 
         root.addWidget(self._build_footer())
@@ -910,16 +927,23 @@ class ProfitPage(QWidget):
     # --------------------------------------------------------------- actions
 
     def _open_picker(self) -> None:
+        self._filter_picker("")
+        self.picker.clear_search()
+        self.host.show_overlay()
+        if self.picker.search is not None:
+            self.picker.search.setFocus()
+
+    def _filter_picker(self, text: str) -> None:
         entries = [
             (row["id"], row["name"], row["icon"], row["color"])
-            for row in self.service.picker_view("sales")
+            for row in self.service.picker_view("sales", text)
         ]
         self.picker.set_items(entries)
-        self.host.show_overlay()
 
     def _add_item(self, item_id: int) -> None:
         self.service.add_sale(item_id)
         self.host.hide_overlay()
+        self.picker.clear_search()
         self.rebuild()
 
     def _on_delete(self, item_id: int) -> None:
