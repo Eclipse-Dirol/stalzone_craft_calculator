@@ -130,7 +130,7 @@ scripts/            add_craft.py и build_exe.ps1
 
 ## Автор
 
-Сделано by **CHERRY_SPORT** (ник в stalzone).
+Сделано by **CHERRY_SPORT**
 
 ## Лицензия
 
