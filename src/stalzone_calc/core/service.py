@@ -419,7 +419,7 @@ class CraftService:
             },
         }
         view["footer"] = {
-            "total_text": fmt(share_cost),
+            "total_text": fmt(result.total),
             "name_text": f"{item.name} × {qty}",
             "chips": [
                 {

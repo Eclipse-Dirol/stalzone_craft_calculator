@@ -44,6 +44,7 @@ class GraphView(QWidget):
         self._neighbors: dict[int, set[int]] = {}
         self._hover: int | None = None
         self._drag: dict | None = None
+        self._pending_click: int | None = None
 
     # ------------------------------------------------------------------ data
 
@@ -61,6 +62,7 @@ class GraphView(QWidget):
         if self._hover not in self._nodes:
             self._hover = None
         self._drag = None
+        self._pending_click = None
         self.update()
 
     def _pos(self, item_id: int) -> tuple[float, float]:
@@ -75,6 +77,16 @@ class GraphView(QWidget):
                 x - NODE_HALF_WIDTH, y - NODE_TOP, NODE_HALF_WIDTH * 2, NODE_HEIGHT
             )
             if rect.contains(point):
+                return item_id
+        return None
+
+    def _circle_at(self, point: QPointF) -> int | None:
+        if self._graph is None:
+            return None
+        for item_id in reversed(self._order):
+            x, y = self._pos(item_id)
+            radius = self._nodes[item_id]["size"] / 2.0 + 3.0
+            if math.hypot(point.x() - x, point.y() - y) <= radius:
                 return item_id
         return None
 
@@ -183,12 +195,20 @@ class GraphView(QWidget):
         if item_id is None:
             return
         self._hover = item_id
+        self._pending_click = None
+        circle_id = self._circle_at(event.position())
+        if circle_id is None:
+            if self._nodes[item_id]["can_toggle"]:
+                self._pending_click = item_id
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.update()
+            return
         self._drag = {
-            "id": item_id,
+            "id": circle_id,
             "mouse": event.position(),
-            "start": self._pos(item_id),
+            "start": self._pos(circle_id),
             "moved": False,
-            "can": self._nodes[item_id]["can_toggle"],
+            "can": self._nodes[circle_id]["can_toggle"],
         }
         self.setCursor(Qt.CursorShape.ClosedHandCursor)
         self.update()
@@ -211,22 +231,28 @@ class GraphView(QWidget):
         if item_id != self._hover:
             self._hover = item_id
             self.update()
+        circle_id = self._circle_at(event.position())
         self.setCursor(
             Qt.CursorShape.OpenHandCursor
-            if item_id is not None
+            if circle_id is not None
             else Qt.CursorShape.ArrowCursor
         )
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt naming
         drag = self._drag
+        pending_click = self._pending_click
         self._drag = None
+        self._pending_click = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
         if drag is not None and not drag["moved"] and drag["can"]:
             self.toggled.emit(drag["id"])
+        elif pending_click is not None:
+            self.toggled.emit(pending_click)
         self.update()
 
     def leaveEvent(self, event) -> None:  # noqa: N802 - Qt naming
         self._drag = None
+        self._pending_click = None
         self._hover = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
