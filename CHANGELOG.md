@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
 ### Added
 
 - Учёт стоимости энергии в крафте: на вкладке «Цены» задаётся количество
@@ -157,7 +159,8 @@
 
 - Калькулятор переведён на PySide6 с JSON-каталогом.
 
-[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/Eclipse-Dirol/stalzone_craft_calculator/compare/v0.2.2...v0.2.3
